@@ -1,2 +1,25 @@
 node_modules/
 .DS_Store
+Thumbs.db
+
+# Environment & secrets (never commit keys or credentials)
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.jks
+*.keystore
+
+# Supabase local CLI temp/branch artifacts
+supabase/.branches/
+supabase/.temp/
+
+# Android build & local config (M2/M3)
+android/.gradle/
+android/**/build/
+android/local.properties
+android/.idea/
+*.iml
+
