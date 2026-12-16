@@ -23,7 +23,10 @@ declare
   v_op3 uuid := gen_random_uuid();
   v_today_ist date := (now() at time zone 'Asia/Kolkata')::date;
   v_perm_denied boolean := false;
+  v_student_seq_val bigint;
+  v_student_seq_called boolean;
 begin
+  select last_value, is_called into v_student_seq_val, v_student_seq_called from public.student_code_seq;
   -- 0. Verify seeded locations
   select id into v_decathlon_id from public.locations where code = 'DEC-THL';
   assert v_decathlon_id is not null, 'Decathlon location must exist';
@@ -58,22 +61,23 @@ begin
   end;
   assert v_perm_denied, 'Expected insufficient_privilege for anon on students';
 
-  -- Register sibling 1 (John)
+  -- Register sibling 1 (John - School)
   v_res := public.register_student(
     'John Doe', date '2014-05-10', 'Kottayam, Kerala',
     null, 'Parent Doe', '+91 98765 43210', 'parent.doe@example.com',
-    'O+', 'CMS College School', 'cbse'
+    'O+', 'School', 'CMS College School', 'cbse', null
   );
   assert v_res->>'status' = 'created', 'John should register';
   v_john_id := (v_res->'student'->>'id')::uuid;
 
-  -- Register sibling 2 (Jane) with SAME parent phone & email
+  -- Register sibling 2 (Jane - College) with SAME parent phone & email
   v_res := public.register_student(
-    'Jane Doe', date '2017-08-20', 'Kottayam, Kerala',
-    null, 'Parent Doe', '+91 98765 43210', 'parent.doe@example.com',
-    'A+', 'CMS College School', 'state'
+    'Jane Doe', date '2007-08-20', 'Kottayam, Kerala',
+    '9876543211', null, '+91 98765 43210', 'parent.doe@example.com',
+    'A+', 'College', null, null, 'CMS College Kottayam'
   );
   assert v_res->>'status' = 'created', 'Sibling Jane with same parent phone/email must be allowed';
+  assert (v_res->'student'->>'college_name') = 'CMS College Kottayam', 'College name must be saved';
   v_jane_id := (v_res->'student'->>'id')::uuid;
 
   -- Duplicate registration of John must be caught
@@ -198,9 +202,9 @@ begin
   end;
   assert v_perm_denied, 'Expected revoked device denial';
 
-  -- Reset role to owner before resetting non-transactional sequences
+  -- Reset role to owner before restoring non-transactional sequences
   perform set_config('role', 'postgres', true);
-  perform setval('public.student_code_seq', 1, false);
+  perform setval('public.student_code_seq', v_student_seq_val, v_student_seq_called);
   perform setval('public.coach_code_seq', 1, false);
   perform setval('public.admin_code_seq', 1, false);
 end $$;
