@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Student Profile &amp; Stats — Skeelers Roller Skating Club</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link
+        href="https://fonts.googleapis.com/css2?family=Syne:wght@400;600;700;800&family=Inter:wght@300;400;500;600;700&display=swap"
+        rel="stylesheet">
+    <link rel="stylesheet" href="../css/style.css">
+    <link rel="stylesheet" href="student-portal.css">
+</head>
+
+<body class="portal-page-body">
+    <header class="navbar scrolled portal-page-nav" id="navbar">
+        <div class="nav-inner">
+            <a href="../index.html" class="logo">SKEELERS</a>
+
+            <nav class="nav-links" id="nav-links">
+                <!-- Mobile-only drawer items -->
+                <div class="mobile-nav-body">
+                    <button type="button" class="nav-link portal-menu-btn" data-action="refresh" hidden>
+                        Refresh Stats
+                    </button>
+                    <a href="../index.html" class="nav-link">Back to Website</a>
+                </div>
+                <div class="mobile-nav-footer">
+                    <button type="button" class="btn-nav" data-action="signout" hidden>Sign Out</button>
+                </div>
+
+                <!-- Desktop-only items -->
+                <button type="button" class="nav-link portal-menu-btn desktop-only" data-action="refresh" hidden>
+                    Refresh Stats
+                </button>
+                <a href="../index.html" class="nav-link desktop-only">Back to Website</a>
+                <button type="button" class="btn-nav desktop-only" data-action="signout" hidden>Sign Out</button>
+            </nav>
+
+            <button type="button" class="hamburger" id="hamburger" aria-label="Toggle navigation">
+                <span></span><span></span><span></span>
+            </button>
+        </div>
+    </header>
+
+    <div id="portal-toast" class="portal-toast" role="status" aria-live="polite" hidden></div>
+
+    <main class="portal-page-main">
+        <div class="container portal-page-container">
+            <!-- Signed-out fallback view (if visited directly without session) -->
+            <section id="dashboard-signin-card" class="portal-page-card" hidden>
+                <div class="portal-header">
+                    <span class="portal-eyebrow">Student Portal</span>
+                    <h1 class="portal-page-heading">Sign In to View Stats</h1>
+                    <p class="portal-subtitle">
+                        Enter your full name and date of birth to load your Skeelers profile, attendance, and fee status.
+                    </p>
+                </div>
+
+                <form id="dashboard-signin-form" class="portal-form" novalidate>
+                    <div id="dashboard-signin-alert" class="portal-alert" role="alert"></div>
+
+                    <div class="portal-grid-2">
+                        <div class="portal-field">
+                            <label for="dash-full-name">Full Name <span class="portal-req">*</span></label>
+                            <input type="text" id="dash-full-name" name="full_name" autocomplete="name"
+                                placeholder="Enter student's full name" required>
+                        </div>
+
+                        <div class="portal-field">
+                            <label for="dash-dob">Date of Birth <span class="portal-req">*</span></label>
+                            <input type="date" id="dash-dob" name="date_of_birth" autocomplete="bday" required>
+                        </div>
+                    </div>
+
+                    <div class="portal-field" id="dash-phone-wrap" hidden>
+                        <label for="dash-phone">Registered Phone Number <span class="portal-req">*</span></label>
+                        <input type="tel" id="dash-phone" name="phone" autocomplete="tel"
+                            placeholder="Student or parent phone">
+                    </div>
+
+                    <button type="submit" id="dashboard-signin-submit" class="btn-primary portal-submit-btn">
+                        Sign In &amp; View Stats
+                    </button>
+                </form>
+
+                <div class="portal-switch">
+                    Not registered yet?
+                    <a href="../index.html#join">Go to Registration</a>
+                </div>
+            </section>
+
+            <!-- Signed-in Student Profile & Stats View -->
+            <section id="dashboard-profile-card" class="portal-page-card" hidden>
+                <div class="portal-page-toprow portal-page-toprow--profile">
+                    <div>
+                        <span class="portal-eyebrow" id="dash-eyebrow">Student Record</span>
+                        <h1 class="portal-page-heading" id="dash-heading-name">Student Profile</h1>
+                    </div>
+                    <span class="portal-age-pill" id="dash-age-pill" hidden>Age</span>
+                </div>
+
+                <div id="dashboard-alert" class="portal-alert" role="status"></div>
+                <div id="dashboard-profile-content"></div>
+            </section>
+        </div>
+    </main>
+
+    <script src="supabase-config.js"></script>
+    <script src="student-dashboard.js"></script>
+</body>
+
+</html>
