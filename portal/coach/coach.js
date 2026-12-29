@@ -66,7 +66,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     // Register Service Worker for PWA offline app shell
     if ('serviceWorker' in navigator) {
-        navigator.serviceWorker.register('./sw.js').catch(() => {
+        navigator.serviceWorker.register('/portal/coach/sw.js', { scope: '/portal/coach/' }).catch(() => {
             // Non-fatal if SW registration fails in restricted context
         });
     }
