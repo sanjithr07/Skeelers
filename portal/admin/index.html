@@ -25,7 +25,8 @@
                 <div class="mobile-nav-body" id="admin-mobile-tabs" hidden>
                     <button type="button" class="nav-link portal-menu-btn admin-nav-tab is-active" data-tab="overview">Overview</button>
                     <button type="button" class="nav-link portal-menu-btn admin-nav-tab" data-tab="classes">Locations &amp; Classes</button>
-                    <button type="button" class="nav-link portal-menu-btn admin-nav-tab" data-tab="students">Students &amp; Fees</button>
+                    <button type="button" class="nav-link portal-menu-btn admin-nav-tab" data-tab="students">Students</button>
+                    <button type="button" class="nav-link portal-menu-btn admin-nav-tab" data-tab="fees">Fees</button>
                     <button type="button" class="nav-link portal-menu-btn admin-nav-tab" data-tab="coaches">Coaches</button>
                     <button type="button" class="nav-link portal-menu-btn admin-nav-tab" data-tab="attendance">Attendance &amp; Reports</button>
                     <button type="button" class="nav-link portal-menu-btn admin-nav-tab" data-tab="audit">Audit Log</button>
@@ -40,6 +41,7 @@
                     <button type="button" class="nav-link portal-menu-btn admin-nav-tab is-active" data-tab="overview">Overview</button>
                     <button type="button" class="nav-link portal-menu-btn admin-nav-tab" data-tab="classes">Classes</button>
                     <button type="button" class="nav-link portal-menu-btn admin-nav-tab" data-tab="students">Students</button>
+                    <button type="button" class="nav-link portal-menu-btn admin-nav-tab" data-tab="fees">Fees</button>
                     <button type="button" class="nav-link portal-menu-btn admin-nav-tab" data-tab="coaches">Coaches</button>
                     <button type="button" class="nav-link portal-menu-btn admin-nav-tab" data-tab="attendance">Attendance</button>
                     <button type="button" class="nav-link portal-menu-btn admin-nav-tab" data-tab="audit">Audit</button>
@@ -176,17 +178,17 @@
                     </div>
                 </div>
 
-                <!-- TAB 3: STUDENTS & FEES -->
+                <!-- TAB 3: STUDENTS -->
                 <div class="admin-tab-panel" data-panel="students" hidden>
                     <div class="admin-card">
                         <div class="admin-card-header">
-                            <h2>Students &amp; Fee Status</h2>
+                            <h2>Students</h2>
                             <button type="button" class="btn-primary portal-nav-btn" id="btn-add-student">
                                 + Add Student
                             </button>
                         </div>
 
-                        <div class="admin-filters">
+                        <div class="admin-filters admin-filters--3col">
                             <input type="search" id="students-search" class="admin-input"
                                 placeholder="Search name, SKL ID, phone, school/college...">
                             <select id="students-filter-status" class="admin-select" aria-label="Filter by occupation status">
@@ -196,13 +198,6 @@
                                 <option value="Working">Working</option>
                                 <option value="Other">Other</option>
                             </select>
-                            <select id="students-filter-fee" class="admin-select" aria-label="Filter by fee status">
-                                <option value="">All Fee States</option>
-                                <option value="paid">Paid</option>
-                                <option value="pending">Pending</option>
-                                <option value="overdue">Overdue</option>
-                                <option value="exempt">Exempt</option>
-                            </select>
                             <select id="students-filter-active" class="admin-select" aria-label="Filter by active status">
                                 <option value="active">Active Only</option>
                                 <option value="inactive">Inactive Only</option>
@@ -211,6 +206,44 @@
                         </div>
 
                         <div class="admin-table-wrap" id="students-list"></div>
+                    </div>
+                </div>
+
+                <!-- TAB 4: MONTHLY FEES -->
+                <div class="admin-tab-panel" data-panel="fees" hidden>
+                    <div class="admin-card">
+                        <div class="admin-card-header">
+                            <h2>Monthly Fee Ledger</h2>
+                            <div class="admin-inline-actions">
+                                <input type="month" id="fees-month-input" class="admin-input" aria-label="Select fee month">
+                                <button type="button" class="btn-outline portal-nav-btn" id="btn-fees-this-month">
+                                    This Month
+                                </button>
+                                <button type="button" class="btn-outline portal-nav-btn" id="btn-export-fees-csv">
+                                    Export CSV
+                                </button>
+                            </div>
+                        </div>
+
+                        <div class="admin-filters admin-filters--3col">
+                            <input type="search" id="fees-search" class="admin-input"
+                                placeholder="Search name, SKL ID, or phone...">
+                            <select id="fees-filter-status" class="admin-select" aria-label="Filter by fee status">
+                                <option value="">All Fee States</option>
+                                <option value="paid">Paid</option>
+                                <option value="pending">Pending</option>
+                                <option value="overdue">Overdue</option>
+                                <option value="exempt">Exempt</option>
+                            </select>
+                            <select id="fees-filter-active" class="admin-select" aria-label="Filter by student active status">
+                                <option value="active">Active Students</option>
+                                <option value="inactive">Inactive Students</option>
+                                <option value="all">All Students</option>
+                            </select>
+                        </div>
+
+                        <div class="admin-mini-stats admin-fees-summary" id="fees-month-summary"></div>
+                        <div class="admin-table-wrap" id="fees-list"></div>
                     </div>
                 </div>
 
@@ -317,6 +350,7 @@
                                 <select id="audit-filter-entity" class="admin-select" aria-label="Filter by entity">
                                     <option value="">All Events</option>
                                     <option value="student">Students</option>
+                                    <option value="student_fee">Monthly Fees</option>
                                     <option value="class_student">Class Roster</option>
                                     <option value="attendance_record">Attendance</option>
                                     <option value="coach">Coaches</option>

@@ -322,7 +322,13 @@ window.SAMS_AUTH = (() => {
         return window.samsRpc(functionName, payload, token);
     }
 
+    function hasStoredSession() {
+        const current = readAuth();
+        return Boolean(current?.access_token && current?.refresh_token);
+    }
+
     return {
+        hasStoredSession,
         signInWithPassword,
         getCurrentUser,
         getValidAccessToken,

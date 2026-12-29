@@ -10,6 +10,8 @@ document.addEventListener('DOMContentLoaded', () => {
         classes: [],
         slots: [],
         students: [],
+        monthlyFees: [],
+        selectedFeeMonth: null,
         enrollments: [],
         coaches: [],
         sessions: [],
@@ -177,7 +179,8 @@ document.addEventListener('DOMContentLoaded', () => {
     const TAB_TITLES = {
         overview: 'Overview',
         classes: 'Locations & Classes',
-        students: 'Students & Fees',
+        students: 'Students',
+        fees: 'Monthly Fees',
         coaches: 'Coaches',
         attendance: 'Attendance & Reports',
         audit: 'Audit Log'
@@ -247,6 +250,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 classes,
                 slots,
                 students,
+                monthlyFees,
                 enrollments,
                 coaches,
                 sessions,
@@ -258,6 +262,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 window.SAMS_AUTH.rest('classes?select=*&order=name.asc'),
                 window.SAMS_AUTH.rest('class_slots?select=*&order=day_of_week.asc,start_time.asc'),
                 window.SAMS_AUTH.rest('students_with_age?select=*&order=student_code.asc'),
+                window.SAMS_AUTH.rest('student_monthly_fees?select=*&order=fee_month.desc,updated_at.desc&limit=5000'),
                 window.SAMS_AUTH.rest('class_students?select=*'),
                 window.SAMS_AUTH.rest('coaches?select=*&order=coach_code.asc'),
                 window.SAMS_AUTH.rest('attendance_sessions?select=*&order=session_date.desc,starts_at.desc&limit=200'),
@@ -270,6 +275,7 @@ document.addEventListener('DOMContentLoaded', () => {
             state.classes = classes || [];
             state.slots = slots || [];
             state.students = students || [];
+            state.monthlyFees = monthlyFees || [];
             state.enrollments = enrollments || [];
             state.coaches = coaches || [];
             state.sessions = sessions || [];
@@ -281,6 +287,7 @@ document.addEventListener('DOMContentLoaded', () => {
             renderLocations();
             renderClasses();
             renderStudents();
+            renderFees();
             renderCoaches();
             renderAttendance();
             renderAuditLogs();
@@ -316,12 +323,13 @@ document.addEventListener('DOMContentLoaded', () => {
                 ? `${k.present_count} present / ${k.present_count + k.absent_count} marked`
                 : 'No attendance marked yet';
 
+        const feeMonthYm = k.fee_month ? String(k.fee_month).slice(0, 7) : currentIstMonthYm();
         document.getElementById('kpi-fee-collection').textContent =
             k.fee_collection_pct != null ? `${k.fee_collection_pct}%` : '—';
         document.getElementById('kpi-fee-collection-sub').textContent =
             k.fee_eligible_count > 0
-                ? `${k.fee_paid_count} paid of ${k.fee_eligible_count} (${k.fee_overdue_count || 0} overdue)`
-                : 'No eligible students yet';
+                ? `${formatMonthLabel(feeMonthYm)}: ${k.fee_paid_count} paid of ${k.fee_eligible_count} (${k.fee_overdue_count || 0} overdue)`
+                : `${formatMonthLabel(feeMonthYm)}: No eligible students yet`;
 
         renderLocationBreakdown(Array.isArray(k.location_breakdown) ? k.location_breakdown : []);
 
@@ -351,6 +359,10 @@ document.addEventListener('DOMContentLoaded', () => {
             card.appendChild(head);
 
             const metrics = el('div', 'admin-location-metrics');
+            const prevMonthYm = state.kpis?.prev_fee_month
+                ? String(state.kpis.prev_fee_month).slice(0, 7)
+                : addMonthsYm(currentIstMonthYm(), -1);
+            const prevMonthLbl = formatMonthLabel(prevMonthYm);
 
             const stuBox = el('div');
             stuBox.appendChild(el('span', 'portal-stat-label', 'Students'));
@@ -363,7 +375,21 @@ document.addEventListener('DOMContentLoaded', () => {
             attBox.appendChild(el('div', 'admin-location-metric-val', loc.attendance_rate != null ? `${loc.attendance_rate}%` : '—'));
             attBox.appendChild(el('span', 'portal-stat-sub', marked > 0 ? `${loc.present_count} / ${marked} marked` : 'No sessions marked'));
 
-            metrics.append(stuBox, attBox);
+            const overdueCount = Number(loc.fees_overdue_count || 0);
+            const overdueBox = el('div');
+            overdueBox.appendChild(el('span', 'portal-stat-label', 'Fees Overdue'));
+            overdueBox.appendChild(el(
+                'div',
+                `admin-location-metric-val ${overdueCount > 0 ? 'admin-location-metric-val--overdue' : 'admin-location-metric-val--clear'}`,
+                overdueCount
+            ));
+            overdueBox.appendChild(el(
+                'span',
+                'portal-stat-sub',
+                overdueCount > 0 ? `${prevMonthLbl} unpaid` : `${prevMonthLbl} clear`
+            ));
+
+            metrics.append(stuBox, attBox, overdueBox);
             card.appendChild(metrics);
 
             const track = el('div', 'admin-progress-track');
@@ -1062,20 +1088,47 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     // ------------------------------------------------------------------------
-    // RENDER & CRUD: STUDENTS & FEES
+    // RENDER & CRUD: STUDENTS
     // ------------------------------------------------------------------------
+    function currentIstMonthYm() {
+        return todayIstIso().slice(0, 7);
+    }
+
+    function addMonthsYm(ym, offsetMonths) {
+        const [y, m] = String(ym || currentIstMonthYm()).split('-').map(Number);
+        const dt = new Date(Date.UTC(y, (m - 1) + offsetMonths, 1));
+        return dt.toISOString().slice(0, 7);
+    }
+
+    function formatMonthLabel(ym) {
+        if (!ym) return '—';
+        const parts = String(ym).split('-').map(Number);
+        if (parts.length < 2 || !parts[0] || !parts[1]) return String(ym);
+        const dt = new Date(Date.UTC(parts[0], parts[1] - 1, 1));
+        return dt.toLocaleDateString('en-IN', {
+            timeZone: 'UTC',
+            month: 'short',
+            year: 'numeric'
+        });
+    }
+
+    function formatInr(amount) {
+        if (amount === null || amount === undefined || amount === '') return '';
+        const n = Number(amount);
+        if (!Number.isFinite(n)) return '';
+        return `₹${n.toLocaleString('en-IN', { maximumFractionDigits: 2 })}`;
+    }
+
     function renderStudents() {
         const wrap = document.getElementById('students-list');
         const q = (document.getElementById('students-search')?.value || '').trim().toLowerCase();
         const stFilter = document.getElementById('students-filter-status')?.value || '';
-        const feeFilter = document.getElementById('students-filter-fee')?.value || '';
         const activeFilter = document.getElementById('students-filter-active')?.value || 'active';
 
         const filtered = state.students.filter(s => {
             if (activeFilter === 'active' && !s.active) return false;
             if (activeFilter === 'inactive' && s.active) return false;
             if (stFilter && s.occupation_status !== stFilter) return false;
-            if (feeFilter && s.fee_status !== feeFilter) return false;
             if (q) {
                 const hay = [
                     s.student_code,
@@ -1100,7 +1153,7 @@ document.addEventListener('DOMContentLoaded', () => {
         const table = el('table', 'admin-table');
         const thead = el('thead');
         const hr = el('tr');
-        ['ID', 'Student', 'Status / Institution', 'Contact', 'Fee Status', 'Actions'].forEach(h => hr.appendChild(el('th', null, h)));
+        ['ID', 'Student', 'Status / Institution', 'Contact', 'Actions'].forEach(h => hr.appendChild(el('th', null, h)));
         thead.appendChild(hr);
         table.appendChild(thead);
 
@@ -1125,11 +1178,6 @@ document.addEventListener('DOMContentLoaded', () => {
             if (s.guardian_name) contactTd.appendChild(el('span', 'admin-subtext', `Guardian: ${s.guardian_name}`));
             tr.appendChild(contactTd);
 
-            const feeTd = el('td');
-            feeTd.appendChild(el('span', `portal-fee-badge portal-fee-badge--${s.fee_status}`, s.fee_status));
-            if (s.last_fee_paid_on) feeTd.appendChild(el('span', 'admin-subtext', `Paid ${formatDate(s.last_fee_paid_on)}`));
-            tr.appendChild(feeTd);
-
             const actTd = el('td');
             const acts = el('div', 'admin-row-actions');
             const editBtn = el('button', 'admin-btn-xs', 'Edit');
@@ -1137,23 +1185,14 @@ document.addEventListener('DOMContentLoaded', () => {
             editBtn.addEventListener('click', () => openStudentModal(s));
             acts.appendChild(editBtn);
 
-            if (s.fee_status !== 'paid') {
-                const paidBtn = el('button', 'admin-btn-xs', 'Mark Paid');
-                paidBtn.type = 'button';
-                paidBtn.addEventListener('click', async () => {
-                    try {
-                        await window.SAMS_AUTH.rest(`students?id=eq.${s.id}`, {
-                            method: 'PATCH',
-                            body: { fee_status: 'paid', last_fee_paid_on: todayIstIso() }
-                        });
-                        showToast(`${s.full_name} marked paid.`);
-                        await loadAllData();
-                    } catch (err) {
-                        showToast(err.message, 'error', 3500);
-                    }
-                });
-                acts.appendChild(paidBtn);
-            }
+            const feesBtn = el('button', 'admin-btn-xs', 'Fees');
+            feesBtn.type = 'button';
+            feesBtn.addEventListener('click', () => {
+                const selectedYm = state.selectedFeeMonth || currentIstMonthYm();
+                const feeRec = state.monthlyFees.find(f => f.student_id === s.id && f.fee_month === `${selectedYm}-01`) || null;
+                openFeeModal(s, selectedYm, feeRec);
+            });
+            acts.appendChild(feesBtn);
 
             actTd.appendChild(acts);
             tr.appendChild(actTd);
@@ -1249,24 +1288,6 @@ document.addEventListener('DOMContentLoaded', () => {
             sOcc.addEventListener('change', syncOcc);
             syncOcc();
 
-            const gFee = el('div', 'portal-grid-2');
-            const sFee = el('select');
-            ['paid', 'pending', 'overdue', 'exempt'].forEach(v => {
-                const o = el('option', null, v);
-                o.value = v;
-                sFee.appendChild(o);
-            });
-            sFee.value = student?.fee_status || 'pending';
-
-            const iPaidOn = el('input');
-            iPaidOn.type = 'date';
-            iPaidOn.value = student?.last_fee_paid_on || '';
-            gFee.append(makeField('Fee Status', sFee), makeField('Last Fee Paid On', iPaidOn));
-
-            const iFeeNotes = el('input');
-            iFeeNotes.placeholder = 'Optional fee note';
-            iFeeNotes.value = student?.fee_notes || '';
-
             const sActive = el('select');
             [['true', 'Active'], ['false', 'Inactive']].forEach(([val, lbl]) => {
                 const o = el('option', null, lbl);
@@ -1286,8 +1307,7 @@ document.addEventListener('DOMContentLoaded', () => {
             form.append(
                 g1, g2, g3,
                 makeField('Address *', iAddr),
-                g4, gSchool, fCollege, gFee,
-                makeField('Fee Notes', iFeeNotes),
+                g4, gSchool, fCollege,
                 makeField('Account Status', sActive),
                 actions
             );
@@ -1319,9 +1339,6 @@ document.addEventListener('DOMContentLoaded', () => {
                         school_name: occ === 'School' ? (iSchool.value.trim() || null) : null,
                         school_board: occ === 'School' ? (sBoard.value || null) : null,
                         college_name: occ === 'College' ? (iCollege.value.trim() || null) : null,
-                        fee_status: sFee.value,
-                        last_fee_paid_on: iPaidOn.value || null,
-                        fee_notes: iFeeNotes.value.trim() || null,
                         active: sActive.value === 'true'
                     };
 
@@ -1341,6 +1358,446 @@ document.addEventListener('DOMContentLoaded', () => {
             });
             body.appendChild(form);
         });
+    }
+
+    // ------------------------------------------------------------------------
+    // RENDER & CRUD: MONTHLY FEES
+    // ------------------------------------------------------------------------
+    function getFilteredFeeRows() {
+        const selectedYm = state.selectedFeeMonth || currentIstMonthYm();
+        const feeMonthIso = `${selectedYm}-01`;
+        const q = (document.getElementById('fees-search')?.value || '').trim().toLowerCase();
+        const statusFilter = document.getElementById('fees-filter-status')?.value || '';
+        const activeFilter = document.getElementById('fees-filter-active')?.value || 'active';
+
+        const feeByStudentId = new Map();
+        state.monthlyFees.forEach(f => {
+            if (f.fee_month === feeMonthIso) {
+                feeByStudentId.set(f.student_id, f);
+            }
+        });
+
+        const matchingStudents = state.students.filter(s => {
+            if (activeFilter === 'active' && !s.active) return false;
+            if (activeFilter === 'inactive' && s.active) return false;
+            const rec = feeByStudentId.get(s.id) || null;
+            const effectiveStatus = rec?.status || 'pending';
+            if (statusFilter && effectiveStatus !== statusFilter) return false;
+            if (q) {
+                const hay = [
+                    s.student_code,
+                    s.full_name,
+                    s.phone,
+                    s.guardian_phone
+                ].filter(Boolean).join(' ').toLowerCase();
+                if (!hay.includes(q)) return false;
+            }
+            return true;
+        });
+
+        return {
+            selectedYm,
+            feeMonthIso,
+            feeByStudentId,
+            rows: matchingStudents.map(s => {
+                const rec = feeByStudentId.get(s.id) || null;
+                return {
+                    student: s,
+                    feeRec: rec,
+                    status: rec?.status || 'pending'
+                };
+            })
+        };
+    }
+
+    function renderFees() {
+        if (!state.selectedFeeMonth) {
+            state.selectedFeeMonth = currentIstMonthYm();
+        }
+        const monthInput = document.getElementById('fees-month-input');
+        if (monthInput && monthInput.value !== state.selectedFeeMonth) {
+            monthInput.value = state.selectedFeeMonth;
+        }
+
+        const { selectedYm, feeMonthIso, feeByStudentId, rows } = getFilteredFeeRows();
+        const activeStudents = state.students.filter(s => s.active);
+
+        let paid = 0;
+        let pending = 0;
+        let overdue = 0;
+        let exempt = 0;
+        let collectedTotal = 0;
+        let hasAmounts = false;
+
+        activeStudents.forEach(s => {
+            const rec = feeByStudentId.get(s.id);
+            const st = rec?.status || 'pending';
+            if (st === 'paid') {
+                paid++;
+                if (rec?.amount != null && Number.isFinite(Number(rec.amount))) {
+                    collectedTotal += Number(rec.amount);
+                    hasAmounts = true;
+                }
+            } else if (st === 'overdue') {
+                overdue++;
+            } else if (st === 'exempt') {
+                exempt++;
+            } else {
+                pending++;
+            }
+        });
+
+        const eligible = activeStudents.length - exempt;
+        const pct = eligible > 0 ? Math.round((paid / eligible) * 1000) / 10 : null;
+
+        const summaryEl = document.getElementById('fees-month-summary');
+        if (summaryEl) {
+            summaryEl.innerHTML = '';
+            summaryEl.append(
+                el('span', null, `${formatMonthLabel(selectedYm)}`),
+                el('span', null, `Collection: ${pct != null ? pct + '%' : '—'}`),
+                el('span', null, `Paid: ${paid}`),
+                el('span', null, `Pending: ${pending}`),
+                el('span', null, `Overdue: ${overdue}`),
+                el('span', null, `Exempt: ${exempt}`)
+            );
+            if (hasAmounts) {
+                summaryEl.appendChild(el('span', null, `Collected: ${formatInr(collectedTotal)}`));
+            }
+        }
+
+        const wrap = document.getElementById('fees-list');
+        if (!wrap) return;
+        wrap.innerHTML = '';
+
+        if (rows.length === 0) {
+            wrap.appendChild(el('p', 'admin-empty', 'No fee records match the selected filters for this month.'));
+            return;
+        }
+
+        const table = el('table', 'admin-table');
+        const thead = el('thead');
+        const hr = el('tr');
+        ['ID', 'Student', 'Month', 'Status', 'Payment Details', 'Actions'].forEach(h => hr.appendChild(el('th', null, h)));
+        thead.appendChild(hr);
+        table.appendChild(thead);
+
+        const tbody = el('tbody');
+        rows.forEach(({ student: s, feeRec, status }) => {
+            const tr = el('tr');
+            tr.appendChild(el('td', null, s.student_code));
+
+            const nameTd = el('td');
+            nameTd.appendChild(el('strong', null, s.full_name));
+            const contact = s.guardian_phone || s.phone || 'No phone';
+            nameTd.appendChild(el('span', 'admin-subtext', `${contact} · ${s.active ? 'Active' : 'Inactive'}`));
+            tr.appendChild(nameTd);
+
+            tr.appendChild(el('td', null, formatMonthLabel(selectedYm)));
+
+            const stTd = el('td');
+            stTd.appendChild(el('span', `portal-fee-badge portal-fee-badge--${status}`, status));
+            tr.appendChild(stTd);
+
+            const payTd = el('td');
+            const primaryParts = [];
+            if (feeRec?.paid_on) primaryParts.push(`Paid ${formatDate(feeRec.paid_on)}`);
+            if (feeRec?.amount != null) primaryParts.push(formatInr(feeRec.amount));
+            if (feeRec?.payment_method) primaryParts.push(feeRec.payment_method);
+            payTd.appendChild(document.createTextNode(primaryParts.length > 0 ? primaryParts.join(' · ') : '—'));
+            if (feeRec?.notes) {
+                payTd.appendChild(el('span', 'admin-subtext', feeRec.notes));
+            }
+            tr.appendChild(payTd);
+
+            const actTd = el('td');
+            const acts = el('div', 'admin-row-actions');
+
+            if (status !== 'paid') {
+                const paidBtn = el('button', 'admin-btn-xs', 'Mark Paid');
+                paidBtn.type = 'button';
+                paidBtn.addEventListener('click', async () => {
+                    paidBtn.disabled = true;
+                    try {
+                        await window.SAMS_AUTH.rpc('admin_upsert_student_fee', {
+                            p_student_id: s.id,
+                            p_fee_month: feeMonthIso,
+                            p_status: 'paid',
+                            p_paid_on: todayIstIso(),
+                            p_amount: feeRec?.amount ?? null,
+                            p_payment_method: feeRec?.payment_method || null,
+                            p_notes: feeRec?.notes || null
+                        });
+                        showToast(`${s.full_name} marked paid for ${formatMonthLabel(selectedYm)}.`);
+                        await loadAllData();
+                    } catch (err) {
+                        showToast(err.message, 'error', 3500);
+                        paidBtn.disabled = false;
+                    }
+                });
+                acts.appendChild(paidBtn);
+            }
+
+            const editFeeBtn = el('button', 'admin-btn-xs', 'Update');
+            editFeeBtn.type = 'button';
+            editFeeBtn.addEventListener('click', () => openFeeModal(s, selectedYm, feeRec));
+            acts.appendChild(editFeeBtn);
+
+            actTd.appendChild(acts);
+            tr.appendChild(actTd);
+            tbody.appendChild(tr);
+        });
+
+        table.appendChild(tbody);
+        wrap.appendChild(table);
+    }
+
+    function openFeeModal(student, monthYm, existingFee = null) {
+        const targetYm = monthYm || currentIstMonthYm();
+        const feeMonthIso = `${targetYm}-01`;
+
+        openModal(
+            `Monthly Fee · ${formatMonthLabel(targetYm)}`,
+            `${student.full_name} (${student.student_code})`,
+            (body) => {
+                const form = el('form', 'portal-form');
+                const alertBox = el('div', 'portal-alert');
+                form.appendChild(alertBox);
+
+                const makeField = (labelText, inputEl) => {
+                    const wrap = el('div', 'portal-field');
+                    wrap.appendChild(el('label', null, labelText));
+                    wrap.appendChild(inputEl);
+                    return wrap;
+                };
+
+                const g1 = el('div', 'portal-grid-2');
+                const iMonth = el('input');
+                iMonth.type = 'month';
+                iMonth.required = true;
+                iMonth.value = targetYm;
+
+                const sStatus = el('select');
+                ['paid', 'pending', 'overdue', 'exempt'].forEach(v => {
+                    const o = el('option', null, v);
+                    o.value = v;
+                    sStatus.appendChild(o);
+                });
+                sStatus.value = existingFee?.status || 'pending';
+                g1.append(makeField('Fee Month *', iMonth), makeField('Status *', sStatus));
+
+                const g2 = el('div', 'portal-grid-2');
+                const iPaidOn = el('input');
+                iPaidOn.type = 'date';
+                iPaidOn.value = existingFee?.paid_on || (sStatus.value === 'paid' ? todayIstIso() : '');
+
+                const iAmount = el('input');
+                iAmount.type = 'number';
+                iAmount.min = '0';
+                iAmount.step = '0.01';
+                iAmount.placeholder = 'e.g. 1500';
+                iAmount.value = existingFee?.amount != null ? String(existingFee.amount) : '';
+                g2.append(makeField('Paid On', iPaidOn), makeField('Amount (₹)', iAmount));
+
+                const sMethod = el('select');
+                ['', 'UPI', 'Cash', 'Bank Transfer', 'Card', 'Other'].forEach(m => {
+                    const o = el('option', null, m || 'Select payment method');
+                    o.value = m;
+                    sMethod.appendChild(o);
+                });
+                sMethod.value = existingFee?.payment_method || '';
+
+                const iNotes = el('input');
+                iNotes.placeholder = 'Optional note (receipt no., waiver reason...)';
+                iNotes.value = existingFee?.notes || '';
+
+                const g3 = el('div', 'portal-grid-2');
+                g3.append(makeField('Payment Method', sMethod), makeField('Notes', iNotes));
+
+                const sAdvance = el('select');
+                [
+                    [1, 'Selected month only (1 month)'],
+                    [2, '2 months (pay in advance)'],
+                    [3, '3 months (quarterly advance)'],
+                    [6, '6 months (half-year advance)'],
+                    [12, '12 months (annual advance)']
+                ].forEach(([cnt, lbl]) => {
+                    const o = el('option', null, lbl);
+                    o.value = String(cnt);
+                    sAdvance.appendChild(o);
+                });
+                const fAdvance = makeField('Months Covered (Advance Payment)', sAdvance);
+                const advanceHint = el('span', 'portal-hint');
+                fAdvance.appendChild(advanceHint);
+
+                const syncAdvanceUi = () => {
+                    const isPaid = sStatus.value === 'paid';
+                    fAdvance.hidden = !isPaid;
+                    if (!isPaid) {
+                        sAdvance.value = '1';
+                        advanceHint.textContent = '';
+                        return;
+                    }
+                    const count = Number(sAdvance.value || 1);
+                    const startYm = iMonth.value || targetYm;
+                    if (count > 1) {
+                        const endYm = addMonthsYm(startYm, count - 1);
+                        advanceHint.textContent = `Marks ${formatMonthLabel(startYm)} through ${formatMonthLabel(endYm)} as paid (amount applies per month).`;
+                    } else {
+                        advanceHint.textContent = 'Can be set to any future month to record an advance payment.';
+                    }
+                };
+
+                const syncSelectedMonth = () => {
+                    const ym = iMonth.value || targetYm;
+                    const rec = state.monthlyFees.find(f => f.student_id === student.id && f.fee_month === `${ym}-01`) || null;
+                    sStatus.value = rec?.status || 'pending';
+                    iPaidOn.value = rec?.paid_on || (sStatus.value === 'paid' ? todayIstIso() : '');
+                    iAmount.value = rec?.amount != null ? String(rec.amount) : '';
+                    sMethod.value = rec?.payment_method || '';
+                    iNotes.value = rec?.notes || '';
+                    sAdvance.value = '1';
+                    syncAdvanceUi();
+                };
+                iMonth.addEventListener('change', syncSelectedMonth);
+                sAdvance.addEventListener('change', syncAdvanceUi);
+
+                sStatus.addEventListener('change', () => {
+                    if (sStatus.value === 'paid' && !iPaidOn.value) {
+                        iPaidOn.value = todayIstIso();
+                    } else if (sStatus.value !== 'paid') {
+                        iPaidOn.value = '';
+                    }
+                    syncAdvanceUi();
+                });
+                syncAdvanceUi();
+
+                const actions = el('div', 'admin-modal-actions');
+                const cancelBtn = el('button', 'btn-outline portal-nav-btn', 'Cancel');
+                cancelBtn.type = 'button';
+                cancelBtn.addEventListener('click', closeModal);
+                const saveBtn = el('button', 'btn-primary portal-nav-btn', 'Save Fee');
+                saveBtn.type = 'submit';
+                actions.append(cancelBtn, saveBtn);
+
+                form.append(g1, g2, g3, fAdvance, actions);
+
+                form.addEventListener('submit', async (e) => {
+                    e.preventDefault();
+                    showAlert(alertBox, '');
+                    const chosenYm = iMonth.value;
+                    if (!chosenYm) {
+                        showAlert(alertBox, 'Fee month is required.');
+                        return;
+                    }
+                    const amt = iAmount.value.trim() ? Number(iAmount.value.trim()) : null;
+                    if (amt !== null && (!Number.isFinite(amt) || amt < 0)) {
+                        showAlert(alertBox, 'Amount must be a non-negative number.');
+                        return;
+                    }
+
+                    const monthsCount = sStatus.value === 'paid' ? Math.max(1, Number(sAdvance.value || 1)) : 1;
+                    const paidDate = sStatus.value === 'paid' ? (iPaidOn.value || todayIstIso()) : null;
+
+                    saveBtn.disabled = true;
+                    try {
+                        for (let offset = 0; offset < monthsCount; offset++) {
+                            const ym = addMonthsYm(chosenYm, offset);
+                            await window.SAMS_AUTH.rpc('admin_upsert_student_fee', {
+                                p_student_id: student.id,
+                                p_fee_month: `${ym}-01`,
+                                p_status: sStatus.value,
+                                p_paid_on: paidDate,
+                                p_amount: amt,
+                                p_payment_method: sMethod.value || null,
+                                p_notes: iNotes.value.trim() || null
+                            });
+                        }
+                        state.selectedFeeMonth = chosenYm;
+                        closeModal();
+                        showToast(
+                            monthsCount > 1
+                                ? `${student.full_name} marked paid for ${monthsCount} months starting ${formatMonthLabel(chosenYm)}.`
+                                : `${student.full_name} fee updated for ${formatMonthLabel(chosenYm)}.`
+                        );
+                        await loadAllData();
+                    } catch (err) {
+                        showAlert(alertBox, err.message);
+                    } finally {
+                        saveBtn.disabled = false;
+                    }
+                });
+                body.appendChild(form);
+
+                const history = state.monthlyFees
+                    .filter(f => f.student_id === student.id)
+                    .sort((a, b) => String(b.fee_month).localeCompare(String(a.fee_month)));
+
+                if (history.length > 0) {
+                    const histWrap = el('div', 'admin-fee-history');
+                    histWrap.appendChild(el('h4', null, 'Monthly Payment History'));
+                    const histList = el('div', 'admin-fee-history-list');
+                    history.slice(0, 12).forEach(h => {
+                        const row = el('div', 'admin-fee-history-row');
+                        const left = el('strong', null, formatMonthLabel(String(h.fee_month).slice(0, 7)));
+                        const metaParts = [];
+                        if (h.paid_on) metaParts.push(`Paid ${formatDate(h.paid_on)}`);
+                        if (h.amount != null) metaParts.push(formatInr(h.amount));
+                        if (h.payment_method) metaParts.push(h.payment_method);
+                        if (h.notes) metaParts.push(h.notes);
+                        const mid = el('span', 'admin-subtext', metaParts.join(' · ') || '—');
+                        const badge = el('span', `portal-fee-badge portal-fee-badge--${h.status}`, h.status);
+                        row.append(left, mid, badge);
+                        histList.appendChild(row);
+                    });
+                    histWrap.appendChild(histList);
+                    body.appendChild(histWrap);
+                }
+            }
+        );
+    }
+
+    function downloadCsv(filename, rows) {
+        const esc = (v) => {
+            let s = String(v ?? '');
+            if (/^[=+\-@\t\r]/.test(s)) s = `'${s}`;
+            return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+        };
+        const csvContent = rows.map(row => row.map(esc).join(',')).join('\r\n');
+        const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = filename;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        URL.revokeObjectURL(url);
+        showToast('CSV exported.');
+    }
+
+    function exportFeesCsv() {
+        const { selectedYm, rows } = getFilteredFeeRows();
+        if (rows.length === 0) {
+            showToast('No fee rows to export.', 'error');
+            return;
+        }
+        const csvRows = [
+            ['Month', 'Student ID', 'Student Name', 'Status', 'Paid On', 'Amount', 'Payment Method', 'Notes']
+        ];
+        rows.forEach(({ student: s, feeRec, status }) => {
+            csvRows.push([
+                selectedYm,
+                s.student_code,
+                s.full_name,
+                status,
+                feeRec?.paid_on || '',
+                feeRec?.amount ?? '',
+                feeRec?.payment_method || '',
+                feeRec?.notes || ''
+            ]);
+        });
+        downloadCsv(`skeelers-fees-${selectedYm}.csv`, csvRows);
     }
 
     // ------------------------------------------------------------------------
@@ -1769,11 +2226,6 @@ document.addEventListener('DOMContentLoaded', () => {
         const stuMap = mapById(state.students);
         const sesMap = mapById(state.sessions);
 
-        const esc = (v) => {
-            const s = String(v ?? '');
-            return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
-        };
-
         const rows = [
             ['Session Date', 'Location', 'Class', 'Student ID', 'Student Name', 'Status', 'Marked At (IST)', 'Version']
         ];
@@ -1795,17 +2247,7 @@ document.addEventListener('DOMContentLoaded', () => {
             ]);
         });
 
-        const csvContent = rows.map(row => row.map(esc).join(',')).join('\r\n');
-        const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
-        const url = URL.createObjectURL(blob);
-        const a = document.createElement('a');
-        a.href = url;
-        a.download = `skeelers-attendance-${todayIstIso()}.csv`;
-        document.body.appendChild(a);
-        a.click();
-        a.remove();
-        URL.revokeObjectURL(url);
-        showToast('CSV exported.');
+        downloadCsv(`skeelers-attendance-${todayIstIso()}.csv`, rows);
     }
 
     // ------------------------------------------------------------------------
@@ -1908,10 +2350,24 @@ document.addEventListener('DOMContentLoaded', () => {
     document.getElementById('btn-export-csv')?.addEventListener('click', exportAttendanceCsv);
 
     document.getElementById('classes-filter-location')?.addEventListener('change', renderClasses);
-    ['students-search', 'students-filter-status', 'students-filter-fee', 'students-filter-active'].forEach(id => {
+    ['students-search', 'students-filter-status', 'students-filter-active'].forEach(id => {
         const node = document.getElementById(id);
         node?.addEventListener('input', renderStudents);
         node?.addEventListener('change', renderStudents);
+    });
+    document.getElementById('fees-month-input')?.addEventListener('change', (e) => {
+        state.selectedFeeMonth = e.target.value || currentIstMonthYm();
+        renderFees();
+    });
+    document.getElementById('btn-fees-this-month')?.addEventListener('click', () => {
+        state.selectedFeeMonth = currentIstMonthYm();
+        renderFees();
+    });
+    document.getElementById('btn-export-fees-csv')?.addEventListener('click', exportFeesCsv);
+    ['fees-search', 'fees-filter-status', 'fees-filter-active'].forEach(id => {
+        const node = document.getElementById(id);
+        node?.addEventListener('input', renderFees);
+        node?.addEventListener('change', renderFees);
     });
     ['att-date-from', 'att-date-to', 'att-filter-location', 'att-filter-class', 'att-filter-coach', 'att-filter-student'].forEach(id => {
         const node = document.getElementById(id);

@@ -1,0 +1,19 @@
+{
+  "name": "Skeelers Coach Attendance",
+  "short_name": "Skeelers Coach",
+  "description": "Mobile-first offline-capable attendance and class roster app for Skeelers coaches.",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#F4EEE6",
+  "theme_color": "#003552",
+  "icons": [
+    {
+      "src": "./icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
