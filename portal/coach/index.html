@@ -1,0 +1,346 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <meta name="robots" content="noindex, nofollow">
+    <meta name="theme-color" content="#003552">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <title>Skeelers Coach App</title>
+    <link rel="manifest" href="manifest.webmanifest">
+    <link rel="icon" href="icon.svg" type="image/svg+xml">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link
+        href="https://fonts.googleapis.com/css2?family=Syne:wght@400;600;700;800&family=Inter:wght@400;500;600;700&display=swap"
+        rel="stylesheet">
+    <link rel="stylesheet" href="../../css/style.css">
+    <link rel="stylesheet" href="../student-portal.css">
+    <link rel="stylesheet" href="coach.css">
+</head>
+
+<body class="coach-body">
+    <header class="coach-topbar" id="coach-topbar">
+        <div class="coach-topbar-inner">
+            <div class="coach-brand">
+                <span class="coach-brand-name">SKEELERS</span>
+                <span class="coach-brand-tag">COACH</span>
+            </div>
+
+            <div class="coach-topbar-right" id="coach-topbar-right" hidden>
+                <button type="button" id="btn-sync-pill" class="coach-sync-pill" aria-label="Open Sync Status">
+                    <span class="coach-dot" id="sync-status-dot"></span>
+                    <span id="sync-pill-text">Synced</span>
+                </button>
+                <button type="button" class="hamburger coach-hamburger" id="coach-hamburger" aria-label="Menu">
+                    <span></span><span></span><span></span>
+                </button>
+            </div>
+        </div>
+
+        <nav class="coach-drawer" id="coach-drawer" hidden>
+            <div class="coach-drawer-meta" id="coach-drawer-meta"></div>
+            <button type="button" class="coach-drawer-item" id="menu-stats-btn">View Stats</button>
+            <button type="button" class="coach-drawer-item" id="menu-students-btn">View Students</button>
+            <button type="button" class="coach-drawer-item" id="menu-classes-btn">View Classes</button>
+            <button type="button" class="coach-drawer-item coach-drawer-item--danger" id="menu-signout-btn">Sign Out</button>
+        </nav>
+    </header>
+
+    <div id="coach-toast" class="portal-toast" role="status" aria-live="polite" hidden></div>
+
+    <main class="coach-main">
+        <div class="coach-shell">
+            <!-- SCREEN 0: COACH SIGN IN -->
+            <section id="coach-login-view" class="coach-card" hidden>
+                <span class="portal-eyebrow">Skeelers Attendance</span>
+                <h1 class="coach-heading">Coach Sign In</h1>
+                <p class="coach-sub">Sign in with your coach email and password.</p>
+
+                <form id="coach-login-form" class="portal-form" novalidate>
+                    <div id="coach-login-alert" class="portal-alert" role="alert"></div>
+
+                    <div class="portal-field">
+                        <label for="coach-login-email">Email <span class="portal-req">*</span></label>
+                        <input type="email" id="coach-login-email" autocomplete="email" placeholder="coach@skeelers.in" required>
+                    </div>
+
+                    <div class="portal-field">
+                        <label for="coach-login-password">Password <span class="portal-req">*</span></label>
+                        <input type="password" id="coach-login-password" autocomplete="current-password" placeholder="Enter password" required>
+                    </div>
+
+                    <button type="submit" id="coach-login-submit" class="btn-primary portal-submit-btn">
+                        Sign In
+                    </button>
+                </form>
+            </section>
+
+            <!-- SCREEN 1: LOCATIONS -->
+            <section id="coach-locations-view" class="coach-screen" hidden>
+                <div class="coach-screen-head">
+                    <div>
+                        <span class="portal-eyebrow" id="coach-greeting-code">Coach</span>
+                        <h1 class="coach-heading" id="coach-greeting-name">Select Location</h1>
+                    </div>
+                    <button type="button" id="btn-home-sync" class="btn-outline coach-btn-sm">Sync</button>
+                </div>
+                <div id="coach-locations-list" class="coach-stack"></div>
+            </section>
+
+            <!-- SCREEN 2: LOCATION HUB (Edit Students List / Track Attendance) -->
+            <section id="coach-hub-view" class="coach-screen" hidden>
+                <button type="button" class="coach-back-btn" id="btn-hub-back">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-chevron-left preview-icon"><path d="m15 18-6-6 6-6"/></svg>
+                    All Locations
+                </button>
+                <span class="portal-eyebrow" id="hub-location-code">Location</span>
+                <h1 class="coach-heading" id="hub-location-name">Location</h1>
+
+                <div class="coach-hub-actions">
+                    <button type="button" class="coach-action-card" id="btn-hub-edit-students">
+                        <span class="coach-action-eyebrow">Roster</span>
+                        <strong class="coach-action-title">Edit Students List</strong>
+                        <span class="coach-action-desc">Add or remove students from classes at this location.</span>
+                    </button>
+
+                    <button type="button" class="coach-action-card coach-action-card--primary" id="btn-hub-track-attendance">
+                        <span class="coach-action-eyebrow">Session</span>
+                        <strong class="coach-action-title">Track Attendance</strong>
+                        <span class="coach-action-desc">Pick a class time slot and mark Present, Absent, or Excused.</span>
+                    </button>
+                </div>
+            </section>
+
+            <!-- SCREEN 3A: EDIT STUDENTS LIST (ROSTER MANAGER) -->
+            <section id="coach-roster-view" class="coach-screen" hidden>
+                <button type="button" class="coach-back-btn" id="btn-roster-back">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-chevron-left preview-icon"><path d="m15 18-6-6 6-6"/></svg>
+                    Location Menu
+                </button>
+                <span class="portal-eyebrow" id="roster-location-label">Location</span>
+                <h1 class="coach-heading">Edit Students List</h1>
+
+                <div id="roster-class-tabs" class="coach-pill-row"></div>
+
+                <div class="coach-card">
+                    <div class="coach-card-head">
+                        <h2 class="coach-card-title" id="roster-enrolled-title">Enrolled Students</h2>
+                        <span class="coach-count-pill" id="roster-enrolled-count">0</span>
+                    </div>
+                    <p class="portal-hint coach-hint-gap">
+                        Adding a student to a class includes them in all of its scheduled time slots.
+                    </p>
+                    <div id="roster-enrolled-list" class="coach-list"></div>
+                </div>
+
+                <div class="coach-card">
+                    <h2 class="coach-card-title">Add from Central Student DB</h2>
+                    <input type="search" id="roster-search-input" class="coach-search"
+                        placeholder="Search student name or SKL ID...">
+                    <div id="roster-available-list" class="coach-list"></div>
+                </div>
+            </section>
+
+            <!-- SCREEN 3B: PICK CLASS SLOT FOR ATTENDANCE -->
+            <section id="coach-slots-view" class="coach-screen" hidden>
+                <button type="button" class="coach-back-btn" id="btn-slots-back">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-chevron-left preview-icon"><path d="m15 18-6-6 6-6"/></svg>
+                    Location Menu
+                </button>
+                <span class="portal-eyebrow" id="slots-location-label">Location</span>
+                <h1 class="coach-heading">Select Class Slot</h1>
+                <div class="coach-date-bar">
+                    <div class="coach-date-picker-wrap">
+                        <label for="slots-date-input" class="coach-date-label">Attendance Date</label>
+                        <input type="date" id="slots-date-input" class="coach-date-input">
+                    </div>
+                    <div class="coach-date-quick">
+                        <button type="button" class="coach-pill-btn coach-pill-btn--sm" id="btn-date-today">Today</button>
+                        <span class="coach-window-badge" id="slots-window-badge">Editable</span>
+                    </div>
+                </div>
+                <p class="coach-sub" id="slots-today-label">Today</p>
+
+                <div id="coach-slots-list" class="coach-stack"></div>
+            </section>
+
+            <!-- SCREEN 3C: MARK ATTENDANCE -->
+            <section id="coach-marking-view" class="coach-screen" hidden>
+                <button type="button" class="coach-back-btn" id="btn-marking-back">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-chevron-left preview-icon"><path d="m15 18-6-6 6-6"/></svg>
+                    Class Slots
+                </button>
+
+                <div class="coach-marking-header">
+                    <span class="portal-eyebrow" id="marking-eyebrow">Location · Class</span>
+                    <h1 class="coach-heading" id="marking-title">Slot</h1>
+                    <p class="coach-sub" id="marking-date-sub">Date</p>
+                </div>
+
+                <div class="coach-summary-bar" id="marking-summary-bar">
+                    <span>Total <strong id="sum-total">0</strong></span>
+                    <span class="sum-p">Present <strong id="sum-present">0</strong></span>
+                    <span class="sum-a">Absent <strong id="sum-absent">0</strong></span>
+                    <span class="sum-e">Excused <strong id="sum-excused">0</strong></span>
+                </div>
+
+                <div id="marking-readonly-banner" class="coach-readonly-banner" hidden></div>
+
+                <div id="marking-cancelled-banner" class="coach-cancelled-banner" hidden>
+                    <div class="coach-cancelled-banner-copy">
+                        <strong>Class Cancelled / Suspended</strong>
+                        <span id="marking-cancelled-reason">Attendance is paused for this session.</span>
+                    </div>
+                    <button type="button" id="btn-restore-class" class="btn-outline coach-btn-sm">
+                        Restore Class
+                    </button>
+                </div>
+
+                <div class="coach-marking-tools">
+                    <input type="search" id="marking-search" class="coach-search" placeholder="Search student...">
+                    <button type="button" id="btn-mark-all-present" class="btn-outline coach-btn-sm">
+                        Mark All Present
+                    </button>
+                    <button type="button" id="btn-cancel-class" class="coach-tap-btn coach-tap-btn--danger coach-btn-sm">
+                        Cancel Class
+                    </button>
+                </div>
+
+                <div id="marking-confirm-bar" class="coach-confirm-bar" hidden>
+                    <span>Mark all unmarked/rostered students as <strong>Present</strong>?</span>
+                    <div class="coach-confirm-actions">
+                        <button type="button" id="btn-confirm-all-cancel" class="admin-btn-xs">Cancel</button>
+                        <button type="button" id="btn-confirm-all-yes" class="btn-primary coach-btn-sm">Confirm</button>
+                    </div>
+                </div>
+
+                <div id="marking-cancel-bar" class="coach-confirm-bar coach-confirm-bar--danger" hidden>
+                    <div class="coach-cancel-bar-fields">
+                        <span>Mark this class as <strong>Cancelled / Suspended</strong> for <strong id="cancel-bar-date"></strong>?</span>
+                        <input type="text" id="marking-cancel-reason-input" class="coach-search coach-cancel-reason-input"
+                            placeholder="Reason (optional, e.g. Rain, Venue unavailable)">
+                    </div>
+                    <div class="coach-confirm-actions">
+                        <button type="button" id="btn-cancel-class-no" class="admin-btn-xs">Back</button>
+                        <button type="button" id="btn-cancel-class-yes" class="btn-primary coach-btn-sm">Confirm Cancel</button>
+                    </div>
+                </div>
+
+                <div id="marking-roster-list" class="coach-stack"></div>
+            </section>
+
+            <!-- SCREEN 4: SYNC STATUS & DIAGNOSTICS -->
+            <section id="coach-sync-view" class="coach-screen" hidden>
+                <button type="button" class="coach-back-btn" id="btn-sync-back">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-chevron-left preview-icon"><path d="m15 18-6-6 6-6"/></svg>
+                    Back
+                </button>
+                <span class="portal-eyebrow">Offline &amp; Sync</span>
+                <h1 class="coach-heading">Sync Status</h1>
+
+                <div class="coach-card">
+                    <div class="coach-sync-grid">
+                        <div>
+                            <span class="portal-stat-label">Network</span>
+                            <strong id="diag-network">Checking...</strong>
+                        </div>
+                        <div>
+                            <span class="portal-stat-label">Pending Ops</span>
+                            <strong id="diag-pending">0</strong>
+                        </div>
+                        <div>
+                            <span class="portal-stat-label">Last Synced</span>
+                            <strong id="diag-last-sync">Never</strong>
+                        </div>
+                        <div>
+                            <span class="portal-stat-label">Device Status</span>
+                            <strong id="diag-device-status">Active</strong>
+                        </div>
+                    </div>
+
+                    <div class="coach-sync-actions">
+                        <button type="button" id="btn-sync-now" class="btn-primary portal-submit-btn">
+                            Sync Now
+                        </button>
+                    </div>
+                </div>
+
+                <div class="coach-card">
+                    <h2 class="coach-card-title">Pending / Failed Queue</h2>
+                    <div id="diag-queue-list" class="coach-list"></div>
+                </div>
+            </section>
+
+            <!-- SCREEN 5: VIEW STUDENTS -->
+            <section id="coach-students-view" class="coach-screen" hidden>
+                <button type="button" class="coach-back-btn" id="btn-students-back">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-chevron-left preview-icon"><path d="m15 18-6-6 6-6"/></svg>
+                    Back
+                </button>
+                <span class="portal-eyebrow">Central Directory</span>
+                <div class="coach-card-head">
+                    <h1 class="coach-heading">View Students</h1>
+                    <span class="coach-count-pill" id="view-students-count">0</span>
+                </div>
+                <input type="search" id="view-students-search" class="coach-search"
+                    placeholder="Search student name or SKL ID...">
+                <div id="view-students-list" class="coach-stack"></div>
+            </section>
+
+            <!-- SCREEN 6: VIEW CLASSES -->
+            <section id="coach-classes-view" class="coach-screen" hidden>
+                <button type="button" class="coach-back-btn" id="btn-classes-back">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-chevron-left preview-icon"><path d="m15 18-6-6 6-6"/></svg>
+                    Back
+                </button>
+                <span class="portal-eyebrow">Schedule &amp; Roster</span>
+                <div class="coach-card-head">
+                    <h1 class="coach-heading">View Classes</h1>
+                    <span class="coach-count-pill" id="view-classes-count">0</span>
+                </div>
+                <div id="view-classes-filter" class="coach-pill-row"></div>
+                <div id="view-classes-list" class="coach-stack"></div>
+            </section>
+
+            <!-- SCREEN 7: VIEW STATS -->
+            <section id="coach-stats-view" class="coach-screen" hidden>
+                <button type="button" class="coach-back-btn" id="btn-stats-back">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-chevron-left preview-icon"><path d="m15 18-6-6 6-6"/></svg>
+                    Back
+                </button>
+                <span class="portal-eyebrow">Monthly Overview</span>
+                <h1 class="coach-heading">View Stats</h1>
+
+                <div class="coach-date-bar">
+                    <div class="coach-date-picker-wrap">
+                        <label for="stats-month-input" class="coach-date-label">Stats Month</label>
+                        <input type="month" id="stats-month-input" class="coach-date-input">
+                    </div>
+                    <div class="coach-date-quick">
+                        <button type="button" class="coach-pill-btn coach-pill-btn--sm" id="btn-stats-this-month">This Month</button>
+                        <span class="coach-window-badge coach-window-badge--editable" id="stats-status-badge">Loading</span>
+                    </div>
+                </div>
+
+                <div class="coach-stats-kpis" id="stats-kpis-grid"></div>
+
+                <div class="coach-card">
+                    <h2 class="coach-card-title">By Location</h2>
+                    <div id="stats-locations-list" class="coach-stack"></div>
+                </div>
+
+                <div class="coach-card">
+                    <h2 class="coach-card-title">Classes by Time Slot</h2>
+                    <div id="stats-slots-list" class="coach-stack"></div>
+                </div>
+            </section>
+        </div>
+    </main>
+
+    <script src="../supabase-config.js"></script>
+    <script src="coach.js"></script>
+</body>
+
+</html>

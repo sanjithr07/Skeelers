@@ -1,0 +1,384 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="robots" content="noindex, nofollow">
+    <title>SAMS Admin Console — Skeelers Roller Skating Club</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link
+        href="https://fonts.googleapis.com/css2?family=Syne:wght@400;600;700;800&family=Inter:wght@300;400;500;600;700&display=swap"
+        rel="stylesheet">
+    <link rel="stylesheet" href="../../css/style.css">
+    <link rel="stylesheet" href="../student-portal.css">
+    <link rel="stylesheet" href="admin.css">
+</head>
+
+<body class="admin-body">
+    <header class="navbar scrolled portal-page-nav" id="navbar">
+        <div class="nav-inner">
+            <a href="../../index.html" class="logo">SKEELERS <span class="admin-logo-tag">ADMIN</span></a>
+
+            <nav class="nav-links" id="nav-links">
+                <div class="mobile-nav-body" id="admin-mobile-tabs" hidden>
+                    <button type="button" class="nav-link portal-menu-btn admin-nav-tab is-active" data-tab="overview">Overview</button>
+                    <button type="button" class="nav-link portal-menu-btn admin-nav-tab" data-tab="classes">Locations &amp; Classes</button>
+                    <button type="button" class="nav-link portal-menu-btn admin-nav-tab" data-tab="students">Students</button>
+                    <button type="button" class="nav-link portal-menu-btn admin-nav-tab" data-tab="fees">Fees</button>
+                    <button type="button" class="nav-link portal-menu-btn admin-nav-tab" data-tab="coaches">Coaches</button>
+                    <button type="button" class="nav-link portal-menu-btn admin-nav-tab" data-tab="attendance">Attendance &amp; Reports</button>
+                    <button type="button" class="nav-link portal-menu-btn admin-nav-tab" data-tab="audit">Audit Log</button>
+                    <a href="../../index.html" class="nav-link">Public Website</a>
+                </div>
+                <div class="mobile-nav-footer">
+                    <button type="button" class="btn-nav" data-action="admin-signout" hidden>Sign Out</button>
+                </div>
+
+                <!-- Desktop Navigation -->
+                <div class="admin-desktop-tabs desktop-only" id="admin-desktop-tabs" hidden>
+                    <button type="button" class="nav-link portal-menu-btn admin-nav-tab is-active" data-tab="overview">Overview</button>
+                    <button type="button" class="nav-link portal-menu-btn admin-nav-tab" data-tab="classes">Classes</button>
+                    <button type="button" class="nav-link portal-menu-btn admin-nav-tab" data-tab="students">Students</button>
+                    <button type="button" class="nav-link portal-menu-btn admin-nav-tab" data-tab="fees">Fees</button>
+                    <button type="button" class="nav-link portal-menu-btn admin-nav-tab" data-tab="coaches">Coaches</button>
+                    <button type="button" class="nav-link portal-menu-btn admin-nav-tab" data-tab="attendance">Attendance</button>
+                    <button type="button" class="nav-link portal-menu-btn admin-nav-tab" data-tab="audit">Audit</button>
+                </div>
+                <button type="button" class="btn-nav desktop-only" data-action="admin-signout" hidden>Sign Out</button>
+            </nav>
+
+            <button type="button" class="hamburger" id="hamburger" aria-label="Toggle navigation" hidden>
+                <span></span><span></span><span></span>
+            </button>
+        </div>
+    </header>
+
+    <div id="admin-toast" class="portal-toast" role="status" aria-live="polite" hidden></div>
+
+    <main class="admin-main">
+        <div class="container admin-container">
+            <!-- View: Admin Sign In -->
+            <section id="admin-login-section" class="admin-login-card" hidden>
+                <div class="portal-header">
+                    <span class="portal-eyebrow">Skeelers Attendance MIS</span>
+                    <h1 class="portal-page-heading">Administrator Sign In</h1>
+                    <p class="portal-subtitle">
+                        Sign in with your provisioned administrator email and password.
+                    </p>
+                </div>
+
+                <form id="admin-login-form" class="portal-form" novalidate>
+                    <div id="admin-login-alert" class="portal-alert" role="alert"></div>
+
+                    <div class="portal-field">
+                        <label for="admin-email">Email Address <span class="portal-req">*</span></label>
+                        <input type="email" id="admin-email" autocomplete="email" placeholder="admin@skeelers.in" required>
+                    </div>
+
+                    <div class="portal-field">
+                        <label for="admin-password">Password <span class="portal-req">*</span></label>
+                        <input type="password" id="admin-password" autocomplete="current-password" placeholder="Enter password" required>
+                    </div>
+
+                    <button type="submit" id="admin-login-submit" class="btn-primary portal-submit-btn">
+                        Sign In to Admin Console
+                    </button>
+                </form>
+
+                <div class="portal-switch">
+                    <a href="../../index.html">Return to skeelers.in</a>
+                </div>
+            </section>
+
+            <!-- View: Authenticated Admin Console -->
+            <section id="admin-app-section" hidden>
+                <div class="admin-topbar-meta">
+                    <div>
+                        <span class="portal-eyebrow" id="admin-identity-badge">Administrator</span>
+                        <h1 class="admin-section-title" id="admin-page-title">Overview</h1>
+                    </div>
+                    <button type="button" id="admin-refresh-all-btn" class="btn-outline portal-nav-btn">
+                        Refresh Data
+                    </button>
+                </div>
+
+                <!-- TAB 1: OVERVIEW -->
+                <div class="admin-tab-panel" data-panel="overview">
+                    <div class="admin-kpi-grid">
+                        <article class="admin-kpi-card">
+                            <span class="portal-stat-label">Total Students</span>
+                            <div class="admin-kpi-value" id="kpi-total-students">—</div>
+                            <span class="portal-stat-sub" id="kpi-total-students-sub">Active skaters</span>
+                        </article>
+                        <article class="admin-kpi-card">
+                            <span class="portal-stat-label">Total Classes</span>
+                            <div class="admin-kpi-value" id="kpi-total-classes">—</div>
+                            <span class="portal-stat-sub" id="kpi-total-classes-sub">Active classes</span>
+                        </article>
+                        <article class="admin-kpi-card">
+                            <span class="portal-stat-label">Attendance Rate</span>
+                            <div class="admin-kpi-value" id="kpi-attendance-rate">—</div>
+                            <span class="portal-stat-sub" id="kpi-attendance-rate-sub">Present vs. eligible</span>
+                        </article>
+                        <article class="admin-kpi-card">
+                            <span class="portal-stat-label">Fee Collection (%)</span>
+                            <div class="admin-kpi-value" id="kpi-fee-collection">—</div>
+                            <span class="portal-stat-sub" id="kpi-fee-collection-sub">Paid vs. eligible</span>
+                        </article>
+                    </div>
+
+                    <div class="admin-card">
+                        <div class="admin-card-header">
+                            <h2>Location Overview</h2>
+                            <button type="button" class="btn-outline portal-nav-btn" data-jump-tab="classes">
+                                Manage Locations &amp; Classes
+                            </button>
+                        </div>
+                        <div class="admin-location-grid" id="overview-locations-grid"></div>
+                    </div>
+
+                    <div class="admin-card">
+                        <div class="admin-card-header">
+                            <h2>Recent Attendance Sessions</h2>
+                            <button type="button" class="btn-outline portal-nav-btn" data-jump-tab="attendance">
+                                Open Attendance &amp; Reports
+                            </button>
+                        </div>
+                        <div class="admin-table-wrap" id="overview-sessions-list"></div>
+                    </div>
+                </div>
+
+                <!-- TAB 2: LOCATIONS & CLASSES -->
+                <div class="admin-tab-panel" data-panel="classes" hidden>
+                    <div class="admin-card">
+                        <div class="admin-card-header">
+                            <h2>Training Locations</h2>
+                            <button type="button" class="btn-primary portal-nav-btn" id="btn-add-location">
+                                + Add Location
+                            </button>
+                        </div>
+                        <div class="admin-table-wrap" id="locations-list"></div>
+                    </div>
+
+                    <div class="admin-card">
+                        <div class="admin-card-header">
+                            <h2>Classes &amp; Time Slots</h2>
+                            <div class="admin-inline-actions">
+                                <select id="classes-filter-location" class="admin-select" aria-label="Filter by location">
+                                    <option value="">All Locations</option>
+                                </select>
+                                <button type="button" class="btn-primary portal-nav-btn" id="btn-add-class">
+                                    + Add Class
+                                </button>
+                            </div>
+                        </div>
+                        <div id="classes-list" class="admin-stack"></div>
+                    </div>
+                </div>
+
+                <!-- TAB 3: STUDENTS -->
+                <div class="admin-tab-panel" data-panel="students" hidden>
+                    <div class="admin-card">
+                        <div class="admin-card-header">
+                            <h2>Students</h2>
+                            <button type="button" class="btn-primary portal-nav-btn" id="btn-add-student">
+                                + Add Student
+                            </button>
+                        </div>
+
+                        <div class="admin-filters admin-filters--3col">
+                            <input type="search" id="students-search" class="admin-input"
+                                placeholder="Search name, SKL ID, phone, school/college...">
+                            <select id="students-filter-status" class="admin-select" aria-label="Filter by occupation status">
+                                <option value="">All Statuses</option>
+                                <option value="School">School</option>
+                                <option value="College">College</option>
+                                <option value="Working">Working</option>
+                                <option value="Other">Other</option>
+                            </select>
+                            <select id="students-filter-active" class="admin-select" aria-label="Filter by active status">
+                                <option value="active">Active Only</option>
+                                <option value="inactive">Inactive Only</option>
+                                <option value="all">All Students</option>
+                            </select>
+                        </div>
+
+                        <div class="admin-table-wrap" id="students-list"></div>
+                    </div>
+                </div>
+
+                <!-- TAB 4: MONTHLY FEES -->
+                <div class="admin-tab-panel" data-panel="fees" hidden>
+                    <div class="admin-card">
+                        <div class="admin-card-header">
+                            <h2>Monthly Fee Ledger</h2>
+                            <div class="admin-inline-actions">
+                                <input type="month" id="fees-month-input" class="admin-input" aria-label="Select fee month">
+                                <button type="button" class="btn-outline portal-nav-btn" id="btn-fees-this-month">
+                                    This Month
+                                </button>
+                                <button type="button" class="btn-outline portal-nav-btn" id="btn-export-fees-csv">
+                                    Export CSV
+                                </button>
+                            </div>
+                        </div>
+
+                        <div class="admin-filters admin-filters--3col">
+                            <input type="search" id="fees-search" class="admin-input"
+                                placeholder="Search name, SKL ID, or phone...">
+                            <select id="fees-filter-status" class="admin-select" aria-label="Filter by fee status">
+                                <option value="">All Fee States</option>
+                                <option value="paid">Paid</option>
+                                <option value="pending">Pending</option>
+                                <option value="overdue">Overdue</option>
+                                <option value="exempt">Exempt</option>
+                            </select>
+                            <select id="fees-filter-active" class="admin-select" aria-label="Filter by student active status">
+                                <option value="active">Active Students</option>
+                                <option value="inactive">Inactive Students</option>
+                                <option value="all">All Students</option>
+                            </select>
+                        </div>
+
+                        <div class="admin-mini-stats admin-fees-summary" id="fees-month-summary"></div>
+                        <div class="admin-table-wrap" id="fees-list"></div>
+                    </div>
+                </div>
+
+                <!-- TAB 4: COACHES -->
+                <div class="admin-tab-panel" data-panel="coaches" hidden>
+                    <div class="admin-card">
+                        <div class="admin-card-header">
+                            <h2>Link Coach Account</h2>
+                        </div>
+                        <p class="portal-hint admin-hint-gap">
+                            First create the coach's email and password in Supabase Dashboard &rarr; Authentication &rarr; Users,
+                            then link them here by email to assign their Coach ID (`CCH-...`).
+                        </p>
+                        <form id="link-coach-form" class="admin-inline-form">
+                            <input type="email" id="coach-email" class="admin-input" placeholder="Coach email *" required>
+                            <input type="text" id="coach-full-name" class="admin-input" placeholder="Full name *" required>
+                            <input type="tel" id="coach-phone" class="admin-input" placeholder="Phone (optional)">
+                            <button type="submit" id="btn-link-coach" class="btn-primary portal-nav-btn">
+                                Link Coach
+                            </button>
+                        </form>
+                    </div>
+
+                    <div class="admin-card">
+                        <div class="admin-card-header">
+                            <h2>Club Coaches</h2>
+                        </div>
+                        <div class="admin-table-wrap" id="coaches-list"></div>
+                    </div>
+                </div>
+
+                <!-- TAB 5: ATTENDANCE & REPORTS -->
+                <div class="admin-tab-panel" data-panel="attendance" hidden>
+                    <div class="admin-card">
+                        <div class="admin-card-header">
+                            <h2>Filters &amp; Export</h2>
+                            <div class="admin-inline-actions">
+                                <button type="button" class="btn-outline portal-nav-btn" id="btn-export-csv">
+                                    Export CSV
+                                </button>
+                                <button type="button" class="btn-primary portal-nav-btn" id="btn-add-session">
+                                    + New Session
+                                </button>
+                            </div>
+                        </div>
+
+                        <div class="admin-filters admin-filters--attendance">
+                            <div class="admin-filter-field">
+                                <label for="att-date-from">From</label>
+                                <input type="date" id="att-date-from" class="admin-input">
+                            </div>
+                            <div class="admin-filter-field">
+                                <label for="att-date-to">To</label>
+                                <input type="date" id="att-date-to" class="admin-input">
+                            </div>
+                            <div class="admin-filter-field">
+                                <label for="att-filter-location">Location</label>
+                                <select id="att-filter-location" class="admin-select">
+                                    <option value="">All Locations</option>
+                                </select>
+                            </div>
+                            <div class="admin-filter-field">
+                                <label for="att-filter-class">Class</label>
+                                <select id="att-filter-class" class="admin-select">
+                                    <option value="">All Classes</option>
+                                </select>
+                            </div>
+                            <div class="admin-filter-field">
+                                <label for="att-filter-coach">Coach</label>
+                                <select id="att-filter-coach" class="admin-select">
+                                    <option value="">All Coaches</option>
+                                </select>
+                            </div>
+                            <div class="admin-filter-field">
+                                <label for="att-filter-student">Student</label>
+                                <input type="search" id="att-filter-student" class="admin-input" placeholder="Name or SKL ID">
+                            </div>
+                        </div>
+
+                        <div class="admin-mini-stats" id="att-filtered-summary"></div>
+                    </div>
+
+                    <div class="admin-card">
+                        <div class="admin-card-header">
+                            <h2>Sessions</h2>
+                        </div>
+                        <div class="admin-table-wrap" id="sessions-list"></div>
+                    </div>
+
+                    <div class="admin-card">
+                        <div class="admin-card-header">
+                            <h2>Attendance Records</h2>
+                        </div>
+                        <div class="admin-table-wrap" id="attendance-records-list"></div>
+                    </div>
+                </div>
+
+                <!-- TAB 6: AUDIT LOG -->
+                <div class="admin-tab-panel" data-panel="audit" hidden>
+                    <div class="admin-card">
+                        <div class="admin-card-header">
+                            <h2>Audit Log</h2>
+                            <div class="admin-inline-actions">
+                                <select id="audit-filter-entity" class="admin-select" aria-label="Filter by entity">
+                                    <option value="">All Events</option>
+                                    <option value="student">Students</option>
+                                    <option value="student_fee">Monthly Fees</option>
+                                    <option value="class_student">Class Roster</option>
+                                    <option value="attendance_record">Attendance</option>
+                                    <option value="coach">Coaches</option>
+                                </select>
+                                <input type="search" id="audit-search" class="admin-input" placeholder="Search action or reason...">
+                            </div>
+                        </div>
+                        <div class="admin-table-wrap" id="audit-logs-list"></div>
+                    </div>
+                </div>
+            </section>
+        </div>
+    </main>
+
+    <!-- Reusable Admin Modal Overlay -->
+    <div id="admin-modal" class="news-modal" role="dialog" aria-modal="true" aria-labelledby="admin-modal-title">
+        <div class="modal-box portal-modal-box">
+            <button type="button" class="close-modal-btn" id="admin-modal-close" aria-label="Close">&times;</button>
+            <div class="portal-header">
+                <span class="portal-eyebrow" id="admin-modal-eyebrow">Manage</span>
+                <h3 class="portal-title" id="admin-modal-title">Edit</h3>
+            </div>
+            <div id="admin-modal-body"></div>
+        </div>
+    </div>
+
+    <script src="../supabase-config.js"></script>
+    <script src="admin.js"></script>
+</body>
+
+</html>
