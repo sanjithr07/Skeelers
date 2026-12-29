@@ -4,18 +4,23 @@ window.SAMS_CONFIG = {
     publishableKey: 'sb_publishable_kGnWfwMIsV0Svl8Ck9Kb7Q_Z5Lf0r5w'
 };
 
-window.samsRpc = async function samsRpc(functionName, payload) {
+window.samsRpc = async function samsRpc(functionName, payload, accessToken = null) {
     const { url, publishableKey } = window.SAMS_CONFIG || {};
     if (!url || !publishableKey) {
         throw new Error('Supabase configuration is missing.');
     }
 
+    const headers = {
+        'Content-Type': 'application/json',
+        'apikey': publishableKey
+    };
+    if (accessToken) {
+        headers['Authorization'] = `Bearer ${accessToken}`;
+    }
+
     const res = await fetch(`${url}/rest/v1/rpc/${encodeURIComponent(functionName)}`, {
         method: 'POST',
-        headers: {
-            'Content-Type': 'application/json',
-            'apikey': publishableKey
-        },
+        headers,
         body: JSON.stringify(payload || {})
     });
 
@@ -37,8 +42,7 @@ window.samsRpc = async function samsRpc(functionName, payload) {
     return data;
 };
 
-// Security-backed session manager: stores ONLY an opaque random token + expiry
-// (zero student PII is stored in browser storage; profile & stats always come from Supabase).
+// Security-backed student portal session manager: stores ONLY an opaque random token + expiry
 window.SAMS_SESSION = (() => {
     const TOKEN_KEY = 'skeelers_portal_token_v1';
 
@@ -136,5 +140,194 @@ window.SAMS_SESSION = (() => {
         clear,
         fetchMe,
         logout
+    };
+})();
+
+// Staff Auth + PostgREST client for Admin & Coach web consoles
+window.SAMS_AUTH = (() => {
+    const AUTH_KEY = 'skeelers_staff_auth_v1';
+
+    function readAuth() {
+        try {
+            const raw = localStorage.getItem(AUTH_KEY);
+            return raw ? JSON.parse(raw) : null;
+        } catch (_) {
+            return null;
+        }
+    }
+
+    function saveAuth(authData) {
+        if (!authData || !authData.access_token) return null;
+        const expiresIn = Number(authData.expires_in || 3600);
+        const stored = {
+            access_token: authData.access_token,
+            refresh_token: authData.refresh_token,
+            expires_at_ms: Date.now() + expiresIn * 1000,
+            user: authData.user || null
+        };
+        try {
+            localStorage.setItem(AUTH_KEY, JSON.stringify(stored));
+        } catch (_) {
+            // Ignore storage errors
+        }
+        return stored;
+    }
+
+    function clearAuth() {
+        try {
+            localStorage.removeItem(AUTH_KEY);
+        } catch (_) {
+            // Ignore
+        }
+    }
+
+    async function signInWithPassword(email, password) {
+        const { url, publishableKey } = window.SAMS_CONFIG || {};
+        const res = await fetch(`${url}/auth/v1/token?grant_type=password`, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'apikey': publishableKey
+            },
+            body: JSON.stringify({ email, password })
+        });
+        const data = await res.json().catch(() => null);
+        if (!res.ok) {
+            throw new Error((data && (data.error_description || data.msg || data.message)) || 'Invalid email or password.');
+        }
+        return saveAuth(data);
+    }
+
+    async function refreshSession() {
+        const current = readAuth();
+        if (!current?.refresh_token) {
+            clearAuth();
+            return null;
+        }
+        const { url, publishableKey } = window.SAMS_CONFIG || {};
+        const res = await fetch(`${url}/auth/v1/token?grant_type=refresh_token`, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'apikey': publishableKey
+            },
+            body: JSON.stringify({ refresh_token: current.refresh_token })
+        });
+        if (!res.ok) {
+            clearAuth();
+            return null;
+        }
+        const data = await res.json().catch(() => null);
+        return saveAuth(data);
+    }
+
+    async function getValidAccessToken() {
+        const current = readAuth();
+        if (!current?.access_token) return null;
+        if (!current.expires_at_ms || current.expires_at_ms <= Date.now() + 60000) {
+            const refreshed = await refreshSession();
+            return refreshed ? refreshed.access_token : null;
+        }
+        return current.access_token;
+    }
+
+    async function getCurrentUser() {
+        const token = await getValidAccessToken();
+        if (!token) return null;
+        const { url, publishableKey } = window.SAMS_CONFIG || {};
+        const res = await fetch(`${url}/auth/v1/user`, {
+            headers: {
+                'apikey': publishableKey,
+                'Authorization': `Bearer ${token}`
+            }
+        });
+        if (!res.ok) {
+            if (res.status === 401) clearAuth();
+            return null;
+        }
+        return res.json();
+    }
+
+    async function signOut() {
+        const current = readAuth();
+        clearAuth();
+        if (!current?.access_token) return;
+        const { url, publishableKey } = window.SAMS_CONFIG || {};
+        try {
+            await fetch(`${url}/auth/v1/logout`, {
+                method: 'POST',
+                headers: {
+                    'apikey': publishableKey,
+                    'Authorization': `Bearer ${current.access_token}`
+                }
+            });
+        } catch (_) {
+            // Local session is already cleared
+        }
+    }
+
+    async function rest(pathWithQuery, options = {}) {
+        const token = await getValidAccessToken();
+        if (!token) {
+            throw new Error('Your session expired. Please sign in again.');
+        }
+        const { url, publishableKey } = window.SAMS_CONFIG || {};
+        const method = options.method || 'GET';
+        const headers = {
+            'apikey': publishableKey,
+            'Authorization': `Bearer ${token}`
+        };
+        if (options.body !== undefined) {
+            headers['Content-Type'] = 'application/json';
+        }
+        if (options.prefer) {
+            headers['Prefer'] = options.prefer;
+        } else if (method === 'POST' || method === 'PATCH') {
+            headers['Prefer'] = 'return=representation';
+        }
+
+        const res = await fetch(`${url}/rest/v1/${pathWithQuery}`, {
+            method,
+            headers,
+            body: options.body !== undefined ? JSON.stringify(options.body) : undefined
+        });
+
+        let data = null;
+        const text = await res.text();
+        if (text) {
+            try {
+                data = JSON.parse(text);
+            } catch (_) {
+                data = text;
+            }
+        }
+
+        if (!res.ok) {
+            const msg = (data && typeof data === 'object' && (data.message || data.details || data.hint))
+                || `Request failed (${res.status})`;
+            const err = new Error(msg);
+            err.status = res.status;
+            err.code = data && data.code;
+            throw err;
+        }
+
+        return data;
+    }
+
+    async function rpc(functionName, payload = {}) {
+        const token = await getValidAccessToken();
+        if (!token) {
+            throw new Error('Your session expired. Please sign in again.');
+        }
+        return window.samsRpc(functionName, payload, token);
+    }
+
+    return {
+        signInWithPassword,
+        getCurrentUser,
+        getValidAccessToken,
+        signOut,
+        rest,
+        rpc
     };
 })();
