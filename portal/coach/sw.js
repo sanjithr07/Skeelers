@@ -1,14 +1,14 @@
-const CACHE_NAME = 'skeelers-coach-v1';
+const CACHE_NAME = 'skeelers-coach-v2';
 const APP_SHELL = [
-    './',
-    './index.html',
-    './coach.css',
-    './coach.js',
-    './manifest.webmanifest',
-    './icon.svg',
-    '../supabase-config.js',
-    '../student-portal.css',
-    '../../css/style.css'
+    '/portal/coach/',
+    '/portal/coach/index.html',
+    '/portal/coach/coach.css',
+    '/portal/coach/coach.js',
+    '/portal/coach/manifest.webmanifest',
+    '/portal/coach/icon.svg',
+    '/portal/supabase-config.js',
+    '/portal/student-portal.css',
+    '/css/style.css'
 ];
 
 self.addEventListener('install', (event) => {
