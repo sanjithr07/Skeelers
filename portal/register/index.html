@@ -51,13 +51,13 @@
                 <div class="portal-skeleton-card"></div>
             </section>
 
-            <!-- STEP 1: Create Account (Email + Password) -->
+            <!-- Create Account (Email + Password) -->
             <section id="reg-account-card" class="portal-page-card" hidden>
                 <div class="portal-header">
-                    <span class="portal-eyebrow">Step 1 of 2 · Account</span>
+                    <span class="portal-eyebrow">Student Portal</span>
                     <h1 class="portal-page-heading">Create Account</h1>
                     <p class="portal-subtitle">
-                        Create your account with email and password. Parents can register multiple siblings under one login and reset passwords anytime.
+                        Create your account with email and password to view attendance, monthly fees, and manage student profiles.
                     </p>
                 </div>
 
@@ -94,7 +94,7 @@
                     </div>
 
                     <button type="submit" id="reg-signup-submit" class="btn-primary portal-submit-btn">
-                        Create Account &amp; Continue
+                        Create Account
                     </button>
                 </form>
 
@@ -110,7 +110,7 @@
                     <span class="portal-eyebrow">Check Your Inbox</span>
                     <h1 class="portal-page-heading">Verify Your Email</h1>
                     <p class="portal-subtitle">
-                        We sent a confirmation link to <strong id="verify-email-label">your email</strong>. Click that link to activate your account and continue to student details.
+                        We sent a confirmation link to <strong id="verify-email-label">your email</strong>. Click that link to activate your account and open your profile.
                     </p>
                 </div>
 
@@ -129,23 +129,13 @@
                 </div>
             </section>
 
-            <!-- STEP 2: Add Student / Sibling Profile -->
+            <!-- Add Student Profile (when signed in) -->
             <section id="reg-student-card" class="portal-page-card" hidden>
-                <div class="portal-family-bar">
-                    <div>
-                        <span class="portal-family-bar-label">Signed in as</span>
-                        <strong id="reg-family-email">—</strong>
-                    </div>
-                    <div class="portal-family-bar-actions">
-                        <a href="/portal/student.html" class="btn-outline portal-nav-btn">My Portal</a>
-                    </div>
-                </div>
-
                 <div class="portal-header">
-                    <span class="portal-eyebrow" id="reg-student-eyebrow">Step 2 of 2 · Student Details</span>
-                    <h1 class="portal-page-heading" id="reg-student-heading">Register Student</h1>
+                    <span class="portal-eyebrow" id="reg-student-eyebrow">Student Registration</span>
+                    <h1 class="portal-page-heading" id="reg-student-heading">Add Student</h1>
                     <p class="portal-subtitle" id="reg-student-subtitle">
-                        Complete the student's details below. You can add additional students or siblings anytime from your portal.
+                        Complete the student's details below. You can add more students anytime from your profile.
                     </p>
                     <div id="reg-existing-siblings" class="portal-existing-siblings" hidden></div>
                 </div>
@@ -273,8 +263,8 @@
                 </form>
 
                 <div class="portal-switch">
-                    Done adding students?
-                    <a href="/portal/student.html">Open Student Portal</a>
+                    Already registered?
+                    <a href="/portal/student.html">Back to profile</a>
                 </div>
             </section>
         </div>

@@ -359,10 +359,10 @@ document.addEventListener('DOMContentLoaded', () => {
                 createEl(
                     'p',
                     'portal-subtitle',
-                    `No student profiles are linked to ${email} yet. Add your first skater profile to track attendance and monthly fees.`
+                    'No student profiles are linked to this account yet. Add a student below to track attendance and monthly fees.'
                 )
             );
-            const cta = createEl('a', 'btn-primary portal-nav-btn', 'Register First Student');
+            const cta = createEl('a', 'btn-primary portal-nav-btn', '+ Add Student');
             cta.href = REGISTER_URL;
             emptyCard.appendChild(cta);
             profileContent.appendChild(emptyCard);
@@ -486,7 +486,9 @@ document.addEventListener('DOMContentLoaded', () => {
             return;
         }
 
-        if (pendingNotice?.message) {
+        if (cb.handled && cb.type === 'signup') {
+            FAMILY_AUTH.setPendingNotice('Email verified! Click + Add Student to add a student profile.', 'success');
+        } else if (pendingNotice?.message) {
             FAMILY_AUTH.setPendingNotice(pendingNotice.message, pendingNotice.type);
         }
         await loadFromServer(true);
@@ -579,8 +581,8 @@ document.addEventListener('DOMContentLoaded', () => {
                 resendBtn.addEventListener('click', async () => {
                     resendBtn.disabled = true;
                     try {
-                        await FAMILY_AUTH.resendSignupConfirmation(email, `${window.location.origin}${REGISTER_URL}`);
-                        UI.showAlert(signinAlert, `Verification email sent to ${email}. Click the link inside to finish signup.`, 'success');
+                        await FAMILY_AUTH.resendSignupConfirmation(email, `${window.location.origin}${PORTAL_URL}`);
+                        UI.showAlert(signinAlert, `Verification email sent to ${email}. Click the link inside to open your profile.`, 'success');
                     } catch (resendErr) {
                         UI.showAlert(signinAlert, resendErr.message || 'Could not resend verification email.');
                     }
