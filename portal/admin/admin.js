@@ -38,6 +38,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const identityBadge = document.getElementById('admin-identity-badge');
     const pageTitle = document.getElementById('admin-page-title');
     const refreshAllBtn = document.getElementById('admin-refresh-all-btn');
+    const bootLoader = document.getElementById('admin-boot-loader');
 
     const toastEl = document.getElementById('admin-toast');
     const modal = document.getElementById('admin-modal');
@@ -200,6 +201,7 @@ document.addEventListener('DOMContentLoaded', () => {
     });
 
     function setAuthenticatedUi(isAuthed) {
+        if (bootLoader) bootLoader.hidden = true;
         if (loginSection) loginSection.hidden = isAuthed;
         if (appSection) appSection.hidden = !isAuthed;
         if (desktopTabsWrap) desktopTabsWrap.hidden = !isAuthed;
@@ -2346,6 +2348,19 @@ document.addEventListener('DOMContentLoaded', () => {
     document.getElementById('btn-add-location')?.addEventListener('click', () => openLocationModal());
     document.getElementById('btn-add-class')?.addEventListener('click', () => openClassModal());
     document.getElementById('btn-add-student')?.addEventListener('click', () => openStudentModal());
+    document.getElementById('btn-copy-reg-link')?.addEventListener('click', async () => {
+        const regUrl = `${window.location.origin}/portal/register/`;
+        try {
+            if (navigator.clipboard?.writeText) {
+                await navigator.clipboard.writeText(regUrl);
+                showToast(`Copied: ${regUrl}`);
+                return;
+            }
+        } catch (_) {
+            // Fall through to prompt fallback if clipboard API is restricted
+        }
+        window.prompt('Share this student registration link:', regUrl);
+    });
     document.getElementById('btn-add-session')?.addEventListener('click', () => openNewSessionModal());
     document.getElementById('btn-export-csv')?.addEventListener('click', exportAttendanceCsv);
 

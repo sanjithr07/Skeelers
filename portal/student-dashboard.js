@@ -1,6 +1,7 @@
 document.addEventListener('DOMContentLoaded', () => {
     const signinCard = document.getElementById('dashboard-signin-card');
     const profileCard = document.getElementById('dashboard-profile-card');
+    const bootLoader = document.getElementById('student-boot-loader');
     const refreshBtns = document.querySelectorAll('[data-action="refresh"]');
     const signoutBtns = document.querySelectorAll('[data-action="signout"]');
 
@@ -202,6 +203,7 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     function showSignedOut() {
+        if (bootLoader) bootLoader.hidden = true;
         if (signinCard) signinCard.hidden = false;
         if (profileCard) profileCard.hidden = true;
         refreshBtns.forEach(btn => { btn.hidden = true; });
@@ -209,6 +211,7 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     function showProfile(sessionData, welcomeMsg = '') {
+        if (bootLoader) bootLoader.hidden = true;
         if (signinCard) signinCard.hidden = true;
         if (profileCard) profileCard.hidden = false;
         refreshBtns.forEach(btn => { btn.hidden = false; });
@@ -244,7 +247,10 @@ document.addEventListener('DOMContentLoaded', () => {
                 showToast('Stats refreshed.', 'success', 3000);
             }
         } catch (err) {
-            if (!silent) {
+            if (bootLoader && !bootLoader.hidden && signinCard?.hidden && profileCard?.hidden) {
+                showSignedOut();
+                showAlert(signinAlert, 'Connection timed out. Please sign in or try again.', 'info');
+            } else if (!silent) {
                 showToast(err.message || 'Could not refresh stats right now.', 'error', 3500);
             }
         } finally {

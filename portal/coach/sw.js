@@ -1,4 +1,4 @@
-const CACHE_NAME = 'skeelers-coach-v2';
+const CACHE_NAME = 'skeelers-coach-v3';
 const APP_SHELL = [
     '/portal/coach/',
     '/portal/coach/index.html',

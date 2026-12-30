@@ -4,6 +4,26 @@ window.SAMS_CONFIG = {
     publishableKey: 'sb_publishable_kGnWfwMIsV0Svl8Ck9Kb7Q_Z5Lf0r5w'
 };
 
+window.samsFetchWithTimeout = async function samsFetchWithTimeout(resource, options = {}, timeoutMs = 15000) {
+    if (typeof AbortController === 'undefined' || !timeoutMs) {
+        return fetch(resource, options);
+    }
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+    try {
+        return await fetch(resource, { ...options, signal: ctrl.signal });
+    } catch (err) {
+        if (err && err.name === 'AbortError') {
+            const timeoutErr = new Error('Request timed out on slow connection. Please try again.');
+            timeoutErr.name = 'AbortError';
+            throw timeoutErr;
+        }
+        throw err;
+    } finally {
+        clearTimeout(timer);
+    }
+};
+
 window.samsRpc = async function samsRpc(functionName, payload, accessToken = null) {
     const { url, publishableKey } = window.SAMS_CONFIG || {};
     if (!url || !publishableKey) {
@@ -18,7 +38,7 @@ window.samsRpc = async function samsRpc(functionName, payload, accessToken = nul
         headers['Authorization'] = `Bearer ${accessToken}`;
     }
 
-    const res = await fetch(`${url}/rest/v1/rpc/${encodeURIComponent(functionName)}`, {
+    const res = await window.samsFetchWithTimeout(`${url}/rest/v1/rpc/${encodeURIComponent(functionName)}`, {
         method: 'POST',
         headers,
         body: JSON.stringify(payload || {})
@@ -183,14 +203,14 @@ window.SAMS_AUTH = (() => {
 
     async function signInWithPassword(email, password) {
         const { url, publishableKey } = window.SAMS_CONFIG || {};
-        const res = await fetch(`${url}/auth/v1/token?grant_type=password`, {
+        const res = await window.samsFetchWithTimeout(`${url}/auth/v1/token?grant_type=password`, {
             method: 'POST',
             headers: {
                 'Content-Type': 'application/json',
                 'apikey': publishableKey
             },
             body: JSON.stringify({ email, password })
-        });
+        }, 20000);
         const data = await res.json().catch(() => null);
         if (!res.ok) {
             throw new Error((data && (data.error_description || data.msg || data.message)) || 'Invalid email or password.');
@@ -205,7 +225,7 @@ window.SAMS_AUTH = (() => {
             return null;
         }
         const { url, publishableKey } = window.SAMS_CONFIG || {};
-        const res = await fetch(`${url}/auth/v1/token?grant_type=refresh_token`, {
+        const res = await window.samsFetchWithTimeout(`${url}/auth/v1/token?grant_type=refresh_token`, {
             method: 'POST',
             headers: {
                 'Content-Type': 'application/json',
@@ -235,7 +255,7 @@ window.SAMS_AUTH = (() => {
         const token = await getValidAccessToken();
         if (!token) return null;
         const { url, publishableKey } = window.SAMS_CONFIG || {};
-        const res = await fetch(`${url}/auth/v1/user`, {
+        const res = await window.samsFetchWithTimeout(`${url}/auth/v1/user`, {
             headers: {
                 'apikey': publishableKey,
                 'Authorization': `Bearer ${token}`
@@ -286,7 +306,7 @@ window.SAMS_AUTH = (() => {
             headers['Prefer'] = 'return=representation';
         }
 
-        const res = await fetch(`${url}/rest/v1/${pathWithQuery}`, {
+        const res = await window.samsFetchWithTimeout(`${url}/rest/v1/${pathWithQuery}`, {
             method,
             headers,
             body: options.body !== undefined ? JSON.stringify(options.body) : undefined

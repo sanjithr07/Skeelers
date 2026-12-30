@@ -40,6 +40,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const drawer = document.getElementById('coach-drawer');
     const drawerMeta = document.getElementById('coach-drawer-meta');
     const toastEl = document.getElementById('coach-toast');
+    const bootLoader = document.getElementById('coach-boot-loader');
 
     const screens = {
         login: document.getElementById('coach-login-view'),
@@ -324,6 +325,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     function showScreen(name) {
         closeDrawer();
+        if (bootLoader) bootLoader.hidden = true;
         const utilityScreens = new Set(['sync', 'students', 'classes', 'stats']);
         if (utilityScreens.has(name) && !utilityScreens.has(state.screen) && state.screen !== 'login') {
             state.prevScreenBeforeUtility = state.screen;
@@ -1864,12 +1866,34 @@ document.addEventListener('DOMContentLoaded', () => {
         showScreen('login');
     });
 
-    // Boot: verify existing session or load cached offline session
+    // Boot: render cached offline session immediately if present, then sync cleanly in background
     (async function boot() {
+        const cachedMeta = loadSessionMeta();
+        const hasCached = window.SAMS_AUTH.hasStoredSession() && cachedMeta?.profile;
+
+        if (hasCached) {
+            state.profile = cachedMeta.profile;
+            state.coach = cachedMeta.coach || null;
+            if (drawerMeta) {
+                drawerMeta.textContent = `${state.profile.full_name} · ${state.coach?.coach_code || state.profile.role.toUpperCase()}`;
+            }
+            loadLocalState();
+            showScreen('locations');
+            updateSyncBadge();
+            if (!navigator.onLine) return;
+
+            if (syncDot && syncPillText) {
+                syncDot.className = 'coach-dot coach-dot--pending';
+                syncPillText.textContent = 'Syncing...';
+            }
+        }
+
         try {
             const profile = await verifyStaffSession();
             if (profile) {
-                showScreen('locations');
+                if (!hasCached) {
+                    showScreen('locations');
+                }
                 updateSyncBadge();
                 if (navigator.onLine) {
                     await flushOutbox(true);
@@ -1877,19 +1901,21 @@ document.addEventListener('DOMContentLoaded', () => {
                 }
                 return;
             }
+            if (hasCached) {
+                clearSessionMeta();
+                state.profile = null;
+                state.coach = null;
+            }
         } catch (err) {
-            // Network drop during online check -> fall back to cached session if available
-            const cachedMeta = loadSessionMeta();
-            if (window.SAMS_AUTH.hasStoredSession() && cachedMeta?.profile && err?.name === 'TypeError') {
-                state.profile = cachedMeta.profile;
-                state.coach = cachedMeta.coach || null;
-                if (drawerMeta) {
-                    drawerMeta.textContent = `${state.profile.full_name} · ${state.coach?.coach_code || state.profile.role.toUpperCase()}`;
-                }
-                loadLocalState();
-                showScreen('locations');
+            const isTransient = err?.name === 'TypeError' || err?.name === 'AbortError';
+            if (hasCached && isTransient) {
                 updateSyncBadge();
                 return;
+            }
+            if (hasCached) {
+                clearSessionMeta();
+                state.profile = null;
+                state.coach = null;
             }
             showAlert(loginAlert, err.message || 'Session expired. Please sign in again.');
         }

@@ -125,7 +125,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 cardsHTML += `
                     <article class="news-slide news-card">
                         <div class="news-img-wrap">
-                            <img src="${heroImg}" alt="${item.title}" loading="lazy"
+                            <img src="${heroImg}" alt="${item.title}" loading="lazy" decoding="async"
                                 onerror="this.src='https://placehold.co/800x440/003552/F1EBE4?text=News'">
                             <span class="news-tag">${item.tag}</span>
                         </div>
@@ -147,7 +147,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 if (item.additionalImages && item.additionalImages.length > 0) {
                     galleryHTML = '<div class="modal-gallery">';
                     item.additionalImages.forEach(img => {
-                        galleryHTML += `<img src="${img}" alt="Additional photo" loading="lazy" onerror="this.style.display='none'">`;
+                        galleryHTML += `<img src="${img}" alt="Additional photo" loading="lazy" decoding="async" onerror="this.style.display='none'">`;
                     });
                     galleryHTML += '</div>';
                 }
@@ -161,7 +161,7 @@ document.addEventListener('DOMContentLoaded', () => {
                         <div class="modal-box">
                             <button class="close-modal-btn" aria-label="Close">&#x2715;</button>
                             <h3>${item.title}</h3>
-                            <img src="${heroImg}" alt="${item.title}" loading="lazy"
+                            <img src="${heroImg}" alt="${item.title}" loading="lazy" decoding="async"
                                 onerror="this.src='https://placehold.co/800x500/003552/F1EBE4?text=News'">
                             ${formattedDesc}
                             ${galleryHTML}
