@@ -10,6 +10,7 @@ document.addEventListener('DOMContentLoaded', () => {
         classes: [],
         slots: [],
         students: [],
+        familyAccounts: [],
         monthlyFees: [],
         selectedFeeMonth: null,
         enrollments: [],
@@ -252,6 +253,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 classes,
                 slots,
                 students,
+                familyAccounts,
                 monthlyFees,
                 enrollments,
                 coaches,
@@ -264,6 +266,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 window.SAMS_AUTH.rest('classes?select=*&order=name.asc'),
                 window.SAMS_AUTH.rest('class_slots?select=*&order=day_of_week.asc,start_time.asc'),
                 window.SAMS_AUTH.rest('students_with_age?select=*&order=student_code.asc'),
+                window.SAMS_AUTH.rest('family_accounts?select=*&order=email.asc'),
                 window.SAMS_AUTH.rest('student_monthly_fees?select=*&order=fee_month.desc,updated_at.desc&limit=5000'),
                 window.SAMS_AUTH.rest('class_students?select=*'),
                 window.SAMS_AUTH.rest('coaches?select=*&order=coach_code.asc'),
@@ -277,6 +280,7 @@ document.addEventListener('DOMContentLoaded', () => {
             state.classes = classes || [];
             state.slots = slots || [];
             state.students = students || [];
+            state.familyAccounts = familyAccounts || [];
             state.monthlyFees = monthlyFees || [];
             state.enrollments = enrollments || [];
             state.coaches = coaches || [];
@@ -289,6 +293,7 @@ document.addEventListener('DOMContentLoaded', () => {
             renderLocations();
             renderClasses();
             renderStudents();
+            renderFamilyAccounts();
             renderFees();
             renderCoaches();
             renderAttendance();
@@ -1121,16 +1126,36 @@ document.addEventListener('DOMContentLoaded', () => {
         return `₹${n.toLocaleString('en-IN', { maximumFractionDigits: 2 })}`;
     }
 
+    function computeAgeYears(isoDate) {
+        if (!isoDate) return null;
+        const parts = String(isoDate).split('-').map(Number);
+        const todayParts = todayIstIso().split('-').map(Number);
+        if (parts.length !== 3 || todayParts.length !== 3 || parts.some(Number.isNaN)) return null;
+        let age = todayParts[0] - parts[0];
+        if (todayParts[1] < parts[1] || (todayParts[1] === parts[1] && todayParts[2] < parts[2])) {
+            age -= 1;
+        }
+        return age >= 0 ? age : null;
+    }
+
     function renderStudents() {
         const wrap = document.getElementById('students-list');
         const q = (document.getElementById('students-search')?.value || '').trim().toLowerCase();
         const stFilter = document.getElementById('students-filter-status')?.value || '';
+        const accFilter = document.getElementById('students-filter-account')?.value || '';
         const activeFilter = document.getElementById('students-filter-active')?.value || 'active';
+        const familyById = mapById(state.familyAccounts);
 
         const filtered = state.students.filter(s => {
             if (activeFilter === 'active' && !s.active) return false;
             if (activeFilter === 'inactive' && s.active) return false;
             if (stFilter && s.occupation_status !== stFilter) return false;
+            const fa = s.family_account_id ? familyById.get(s.family_account_id) || null : null;
+            const rel = s.relationship === 'self' ? 'self' : 'child';
+            if (accFilter === 'linked' && !s.family_account_id) return false;
+            if (accFilter === 'unlinked' && s.family_account_id) return false;
+            if (accFilter === 'self' && (!s.family_account_id || rel !== 'self')) return false;
+            if (accFilter === 'child' && (!s.family_account_id || rel !== 'child')) return false;
             if (q) {
                 const hay = [
                     s.student_code,
@@ -1138,6 +1163,8 @@ document.addEventListener('DOMContentLoaded', () => {
                     s.phone,
                     s.guardian_phone,
                     s.email,
+                    fa?.email,
+                    s.family_account_id ? rel : 'unlinked',
                     s.school_name,
                     s.college_name
                 ].filter(Boolean).join(' ').toLowerCase();
@@ -1155,7 +1182,7 @@ document.addEventListener('DOMContentLoaded', () => {
         const table = el('table', 'admin-table');
         const thead = el('thead');
         const hr = el('tr');
-        ['ID', 'Student', 'Status / Institution', 'Contact', 'Actions'].forEach(h => hr.appendChild(el('th', null, h)));
+        ['ID', 'Student', 'Status / Institution', 'Contact', 'Account', 'Actions'].forEach(h => hr.appendChild(el('th', null, h)));
         thead.appendChild(hr);
         table.appendChild(thead);
 
@@ -1179,6 +1206,25 @@ document.addEventListener('DOMContentLoaded', () => {
             contactTd.appendChild(document.createTextNode(s.guardian_phone || s.phone || '—'));
             if (s.guardian_name) contactTd.appendChild(el('span', 'admin-subtext', `Guardian: ${s.guardian_name}`));
             tr.appendChild(contactTd);
+
+            const accTd = el('td');
+            const fa = s.family_account_id ? familyById.get(s.family_account_id) || null : null;
+            if (fa) {
+                accTd.appendChild(el('strong', null, fa.email));
+                const meta = el('div', 'admin-account-meta');
+                const isSelf = s.relationship === 'self';
+                meta.appendChild(el('span', `admin-badge ${isSelf ? 'admin-badge--open' : 'admin-badge--active'}`, isSelf ? 'Self' : 'Child'));
+                const holderAge = computeAgeYears(fa.holder_date_of_birth);
+                const ageText = holderAge !== null
+                    ? (holderAge < 18 ? `Holder Under 18 (${holderAge})` : `Holder 18+ (${holderAge})`)
+                    : 'Holder DOB missing';
+                meta.appendChild(el('span', 'admin-subtext', ageText));
+                accTd.appendChild(meta);
+            } else {
+                accTd.appendChild(el('span', 'admin-badge admin-badge--inactive', 'Unlinked'));
+                accTd.appendChild(el('span', 'admin-subtext', 'Walk-in / No portal login'));
+            }
+            tr.appendChild(accTd);
 
             const actTd = el('td');
             const acts = el('div', 'admin-row-actions');
@@ -1204,7 +1250,338 @@ document.addEventListener('DOMContentLoaded', () => {
         wrap.appendChild(table);
     }
 
-    function openStudentModal(student = null) {
+    function renderFamilyAccounts() {
+        const wrap = document.getElementById('family-accounts-list');
+        if (!wrap) return;
+
+        const q = (document.getElementById('accounts-search')?.value || '').trim().toLowerCase();
+        const ageFilter = document.getElementById('accounts-filter-age')?.value || '';
+
+        const studentsByFamily = new Map();
+        state.students.forEach(s => {
+            if (!s.family_account_id) return;
+            const list = studentsByFamily.get(s.family_account_id) || [];
+            list.push(s);
+            studentsByFamily.set(s.family_account_id, list);
+        });
+
+        const filtered = state.familyAccounts.filter(fa => {
+            const holderAge = computeAgeYears(fa.holder_date_of_birth);
+            if (ageFilter === 'adult' && (holderAge === null || holderAge < 18)) return false;
+            if (ageFilter === 'minor' && (holderAge === null || holderAge >= 18)) return false;
+            if (ageFilter === 'missing_dob' && fa.holder_date_of_birth) return false;
+            if (q) {
+                const linked = studentsByFamily.get(fa.id) || [];
+                const hay = [
+                    fa.email,
+                    fa.primary_phone,
+                    ...linked.flatMap(s => [s.student_code, s.full_name])
+                ].filter(Boolean).join(' ').toLowerCase();
+                if (!hay.includes(q)) return false;
+            }
+            return true;
+        });
+
+        wrap.innerHTML = '';
+        if (filtered.length === 0) {
+            wrap.appendChild(el('p', 'admin-empty', 'No registered accounts match the selected filters.'));
+            return;
+        }
+
+        const table = el('table', 'admin-table');
+        const thead = el('thead');
+        const hr = el('tr');
+        ['Account Email', 'Holder DOB', 'Linked Profiles', 'Actions'].forEach(h => hr.appendChild(el('th', null, h)));
+        thead.appendChild(hr);
+        table.appendChild(thead);
+
+        const tbody = el('tbody');
+        filtered.forEach(fa => {
+            const tr = el('tr');
+
+            const emailTd = el('td');
+            emailTd.appendChild(el('strong', null, fa.email));
+            if (fa.primary_phone) emailTd.appendChild(el('span', 'admin-subtext', `Phone: ${fa.primary_phone}`));
+            tr.appendChild(emailTd);
+
+            const dobTd = el('td');
+            const holderAge = computeAgeYears(fa.holder_date_of_birth);
+            if (fa.holder_date_of_birth) {
+                dobTd.appendChild(document.createTextNode(formatDate(fa.holder_date_of_birth)));
+                const badgeWrap = el('div', 'admin-account-meta');
+                const isMinor = holderAge !== null && holderAge < 18;
+                badgeWrap.appendChild(el(
+                    'span',
+                    `admin-badge ${isMinor ? 'admin-badge--open' : 'admin-badge--active'}`,
+                    holderAge !== null ? (isMinor ? `Under 18 (${holderAge})` : `18+ (${holderAge})`) : 'DOB Set'
+                ));
+                dobTd.appendChild(badgeWrap);
+            } else {
+                dobTd.appendChild(el('span', 'admin-badge admin-badge--inactive', 'Missing'));
+            }
+            tr.appendChild(dobTd);
+
+            const linked = studentsByFamily.get(fa.id) || [];
+            const profTd = el('td');
+            if (linked.length === 0) {
+                profTd.appendChild(el('span', 'admin-subtext', 'No students registered yet'));
+            } else {
+                linked.forEach(s => {
+                    const relLabel = s.relationship === 'self' ? 'Self' : 'Child';
+                    const inactiveTag = s.active ? '' : ' · Inactive';
+                    profTd.appendChild(el('span', 'admin-subtext', `${s.student_code} · ${s.full_name} (${relLabel}${inactiveTag})`));
+                });
+            }
+            tr.appendChild(profTd);
+
+            const actTd = el('td');
+            const acts = el('div', 'admin-row-actions');
+
+            const editAccBtn = el('button', 'admin-btn-xs', 'Edit Holder DOB');
+            editAccBtn.type = 'button';
+            editAccBtn.addEventListener('click', () => openFamilyAccountModal(fa));
+            acts.appendChild(editAccBtn);
+
+            const addStudentBtn = el('button', 'admin-btn-xs', '+ Add Student');
+            addStudentBtn.type = 'button';
+            addStudentBtn.addEventListener('click', () => openStudentModal(null, fa.id));
+            acts.appendChild(addStudentBtn);
+
+            const delAccBtn = el('button', 'admin-btn-xs admin-btn-xs--danger', 'Delete');
+            delAccBtn.type = 'button';
+            delAccBtn.addEventListener('click', () => openDeleteFamilyAccountModal(fa, linked));
+            acts.appendChild(delAccBtn);
+
+            actTd.appendChild(acts);
+            tr.appendChild(actTd);
+            tbody.appendChild(tr);
+        });
+
+        table.appendChild(tbody);
+        wrap.appendChild(table);
+    }
+
+    function openFamilyAccountModal(account) {
+        if (!account) return;
+        const linkedStudents = state.students.filter(s => s.family_account_id === account.id);
+
+        openModal('Registered Accounts', `Edit Account · ${account.email}`, (body) => {
+            const form = el('form', 'portal-form');
+            const alertBox = el('div', 'portal-alert');
+            form.appendChild(alertBox);
+
+            const makeField = (labelText, inputEl) => {
+                const wrap = el('div', 'portal-field');
+                wrap.appendChild(el('label', null, labelText));
+                wrap.appendChild(inputEl);
+                return wrap;
+            };
+
+            const iEmail = el('input');
+            iEmail.type = 'email';
+            iEmail.value = account.email || '';
+            iEmail.disabled = true;
+
+            const g1 = el('div', 'portal-grid-2');
+            const iHolderDob = el('input');
+            iHolderDob.type = 'date';
+            iHolderDob.min = '1920-01-01';
+            iHolderDob.max = todayIstIso();
+            iHolderDob.value = account.holder_date_of_birth || '';
+
+            const iPhone = el('input');
+            iPhone.type = 'tel';
+            iPhone.placeholder = 'Optional account phone';
+            iPhone.value = account.primary_phone || '';
+            g1.append(makeField('Account Holder Date of Birth', iHolderDob), makeField('Primary Phone', iPhone));
+
+            const agePreview = el('p', 'portal-hint');
+            const syncPreview = () => {
+                const age = computeAgeYears(iHolderDob.value);
+                if (!iHolderDob.value) {
+                    agePreview.textContent = 'If cleared, the user will be prompted to enter their DOB on next sign-in.';
+                } else if (age !== null && age < 18) {
+                    agePreview.textContent = `Age ${age} (Under 18): portal restricts this account to a single Self profile.`;
+                } else {
+                    agePreview.textContent = `Age ${age} (18+): portal allows Register Myself + Register My Child.`;
+                }
+            };
+            iHolderDob.addEventListener('change', syncPreview);
+            syncPreview();
+
+            const linkedSection = el('div', 'admin-modal-section');
+            linkedSection.appendChild(el('p', 'admin-modal-section-title', `Linked Student Profiles (${linkedStudents.length})`));
+            if (linkedStudents.length === 0) {
+                linkedSection.appendChild(el('p', 'portal-hint', 'No student profiles linked yet.'));
+            } else {
+                const list = el('div', 'admin-linked-chip-list');
+                linkedStudents.forEach(s => {
+                    const row = el('div', 'admin-linked-chip-row');
+                    const info = el('div');
+                    info.appendChild(el('strong', null, `${s.student_code} · ${s.full_name}`));
+                    info.appendChild(el('span', 'admin-subtext', `${s.relationship === 'self' ? 'Self' : 'Child'} · DOB ${formatDate(s.date_of_birth)}`));
+                    const editBtn = el('button', 'admin-btn-xs', 'Edit Student');
+                    editBtn.type = 'button';
+                    editBtn.addEventListener('click', () => openStudentModal(s));
+                    row.append(info, editBtn);
+                    list.appendChild(row);
+                });
+                linkedSection.appendChild(list);
+                linkedSection.appendChild(el('p', 'portal-hint', 'If fixing a typo where a parent registered under an Under-18 DOB, also update any affected student\'s Relationship/DOB via Edit Student.'));
+            }
+
+            const actions = el('div', 'admin-modal-actions admin-modal-actions--split');
+            const deleteBtn = el('button', 'admin-btn-xs admin-btn-xs--danger', 'Delete Account');
+            deleteBtn.type = 'button';
+            deleteBtn.addEventListener('click', () => openDeleteFamilyAccountModal(account, linkedStudents));
+            const rightActions = el('div', 'admin-inline-actions');
+            const cancelBtn = el('button', 'btn-outline portal-nav-btn', 'Cancel');
+            cancelBtn.type = 'button';
+            cancelBtn.addEventListener('click', closeModal);
+            const saveBtn = el('button', 'btn-primary portal-nav-btn', 'Save Account Changes');
+            saveBtn.type = 'submit';
+            rightActions.append(cancelBtn, saveBtn);
+            actions.append(deleteBtn, rightActions);
+
+            form.append(
+                makeField('Account Email (Auth Login)', iEmail),
+                g1,
+                agePreview,
+                linkedSection,
+                actions
+            );
+
+            form.addEventListener('submit', async (e) => {
+                e.preventDefault();
+                showAlert(alertBox, '');
+                const dobVal = iHolderDob.value || null;
+                if (dobVal && (dobVal > todayIstIso() || dobVal < '1920-01-01')) {
+                    showAlert(alertBox, 'Please enter a valid date of birth between 1920-01-01 and today.');
+                    return;
+                }
+                saveBtn.disabled = true;
+                try {
+                    await window.SAMS_AUTH.rest(`family_accounts?id=eq.${account.id}`, {
+                        method: 'PATCH',
+                        body: {
+                            holder_date_of_birth: dobVal,
+                            primary_phone: iPhone.value.trim() || null
+                        }
+                    });
+                    closeModal();
+                    showToast(`Updated account ${account.email}.`);
+                    await loadAllData();
+                } catch (err) {
+                    showAlert(alertBox, err.message);
+                } finally {
+                    saveBtn.disabled = false;
+                }
+            });
+
+            body.appendChild(form);
+        });
+    }
+
+    function openDeleteFamilyAccountModal(account, linkedStudents = []) {
+        if (!account) return;
+        const studentsList = Array.isArray(linkedStudents) && linkedStudents.length > 0
+            ? linkedStudents
+            : state.students.filter(s => s.family_account_id === account.id);
+
+        openModal('Registered Accounts', `Delete Account · ${account.email}`, (body) => {
+            const form = el('form', 'portal-form');
+            const alertBox = el('div', 'portal-alert');
+            form.appendChild(alertBox);
+
+            form.appendChild(el(
+                'p',
+                'portal-hint',
+                `This removes the registered portal account (${account.email}) and deletes their email/password login so they can no longer sign in (unless that email also belongs to an Admin or Coach account).`
+            ));
+
+            let removeStudentsChoice = false;
+            if (studentsList.length > 0) {
+                const sec = el('div', 'admin-modal-section');
+                sec.appendChild(el('p', 'admin-modal-section-title', `Linked Students (${studentsList.length})`));
+
+                const list = el('div', 'admin-linked-chip-list');
+                studentsList.forEach(s => {
+                    const row = el('div', 'admin-linked-chip-row');
+                    const info = el('div');
+                    info.appendChild(el('strong', null, `${s.student_code} · ${s.full_name}`));
+                    info.appendChild(el('span', 'admin-subtext', `${s.relationship === 'self' ? 'Self' : 'Child'} · DOB ${formatDate(s.date_of_birth)}`));
+                    row.appendChild(info);
+                    list.appendChild(row);
+                });
+                sec.appendChild(list);
+
+                const optKeep = el('label', 'admin-radio-option');
+                const rKeep = el('input');
+                rKeep.type = 'radio';
+                rKeep.name = 'delete-account-students-mode';
+                rKeep.value = 'unlink';
+                rKeep.checked = true;
+                rKeep.addEventListener('change', () => { removeStudentsChoice = false; });
+                const keepCopy = el('div');
+                keepCopy.appendChild(el('strong', null, 'Delete login only & keep students as walk-in (Recommended)'));
+                keepCopy.appendChild(el('span', 'admin-subtext', 'Student profiles, class rosters, attendance, and fee records stay intact without a portal login.'));
+                optKeep.append(rKeep, keepCopy);
+
+                const optRemove = el('label', 'admin-radio-option');
+                const rRemove = el('input');
+                rRemove.type = 'radio';
+                rRemove.name = 'delete-account-students-mode';
+                rRemove.value = 'remove';
+                rRemove.addEventListener('change', () => { removeStudentsChoice = true; });
+                const remCopy = el('div');
+                remCopy.appendChild(el('strong', null, 'Delete login & remove linked students'));
+                remCopy.appendChild(el('span', 'admin-subtext', 'Unused test students are permanently removed; students with attendance or fee history are archived.'));
+                optRemove.append(rRemove, remCopy);
+
+                sec.append(optKeep, optRemove);
+                form.appendChild(sec);
+            }
+
+            const actions = el('div', 'admin-modal-actions');
+            const cancelBtn = el('button', 'btn-outline portal-nav-btn', 'Cancel');
+            cancelBtn.type = 'button';
+            cancelBtn.addEventListener('click', closeModal);
+            const confirmBtn = el('button', 'btn-primary portal-nav-btn', 'Delete Account');
+            confirmBtn.type = 'submit';
+            actions.append(cancelBtn, confirmBtn);
+            form.appendChild(actions);
+
+            form.addEventListener('submit', async (e) => {
+                e.preventDefault();
+                showAlert(alertBox, '');
+                confirmBtn.disabled = true;
+                confirmBtn.textContent = 'Deleting...';
+                try {
+                    const res = await window.SAMS_AUTH.rpc('admin_delete_family_account', {
+                        p_family_account_id: account.id,
+                        p_remove_students: removeStudentsChoice
+                    });
+                    closeModal();
+                    const notes = [];
+                    if (res?.staff_user_preserved) notes.push('staff login preserved');
+                    if (res?.unlinked_students > 0) notes.push(`${res.unlinked_students} kept as walk-in`);
+                    if (res?.deleted_students > 0) notes.push(`${res.deleted_students} student(s) removed`);
+                    if (res?.archived_students > 0) notes.push(`${res.archived_students} student(s) archived`);
+                    const suffix = notes.length > 0 ? ` (${notes.join(', ')})` : '';
+                    showToast(`Deleted account ${account.email}${suffix}.`, 'success', 4000);
+                    await loadAllData();
+                } catch (err) {
+                    showAlert(alertBox, err.message || 'Failed to delete account.');
+                    confirmBtn.disabled = false;
+                    confirmBtn.textContent = 'Delete Account';
+                }
+            });
+
+            body.appendChild(form);
+        });
+    }
+
+    function openStudentModal(student = null, presetFamilyAccountId = null) {
         openModal('Students', student ? `Edit ${student.full_name} (${student.student_code})` : 'Add New Student', (body) => {
             const form = el('form', 'portal-form');
             const alertBox = el('div', 'portal-alert');
@@ -1298,6 +1675,84 @@ document.addEventListener('DOMContentLoaded', () => {
             });
             sActive.value = student ? String(student.active) : 'true';
 
+            const familyById = mapById(state.familyAccounts);
+            const studentCountsByFamily = new Map();
+            state.students.forEach(st => {
+                if (!st.family_account_id) return;
+                studentCountsByFamily.set(st.family_account_id, (studentCountsByFamily.get(st.family_account_id) || 0) + 1);
+            });
+
+            const accountSection = el('div', 'admin-modal-section');
+            const accountHead = el('div', 'admin-modal-section-head');
+            accountHead.appendChild(el('p', 'admin-modal-section-title', 'Portal Account Link'));
+            const editHolderBtn = el('button', 'admin-btn-xs', 'Edit Account Holder DOB');
+            editHolderBtn.type = 'button';
+            editHolderBtn.addEventListener('click', () => {
+                const fa = familyById.get(sFamily.value);
+                if (fa) openFamilyAccountModal(fa);
+            });
+            accountHead.appendChild(editHolderBtn);
+            accountSection.appendChild(accountHead);
+
+            const gAccount = el('div', 'portal-grid-2');
+            const sFamily = el('select');
+            const unlinkedOpt = el('option', null, 'Unlinked (Walk-in / No online login)');
+            unlinkedOpt.value = '';
+            sFamily.appendChild(unlinkedOpt);
+            state.familyAccounts.forEach(fa => {
+                const holderAge = computeAgeYears(fa.holder_date_of_birth);
+                const ageTag = holderAge !== null ? (holderAge < 18 ? `Under 18, Age ${holderAge}` : `18+, Age ${holderAge}`) : 'DOB missing';
+                const cnt = studentCountsByFamily.get(fa.id) || 0;
+                const opt = el('option', null, `${fa.email} (${ageTag} · ${cnt} ${cnt === 1 ? 'profile' : 'profiles'})`);
+                opt.value = fa.id;
+                sFamily.appendChild(opt);
+            });
+            sFamily.value = student?.family_account_id || presetFamilyAccountId || '';
+
+            const sRelationship = el('select');
+            [['child', 'Child / Dependent'], ['self', 'Self (Account Holder)']].forEach(([val, lbl]) => {
+                const o = el('option', null, lbl);
+                o.value = val;
+                sRelationship.appendChild(o);
+            });
+            sRelationship.value = student?.relationship === 'self' ? 'self' : 'child';
+
+            const fRelationship = makeField('Profile Relationship', sRelationship);
+            gAccount.append(makeField('Linked Account Email', sFamily), fRelationship);
+            const accountHint = el('p', 'portal-hint');
+            accountSection.append(gAccount, accountHint);
+
+            const syncAccountUi = () => {
+                const fa = sFamily.value ? familyById.get(sFamily.value) : null;
+                editHolderBtn.hidden = !fa;
+                fRelationship.hidden = !fa;
+                if (!fa) {
+                    accountHint.textContent = 'Walk-in student: not linked to any parent/student portal email.';
+                    return;
+                }
+                const holderAge = computeAgeYears(fa.holder_date_of_birth);
+                const otherSelf = state.students.find(
+                    st => st.family_account_id === fa.id && st.relationship === 'self' && st.id !== student?.id
+                );
+                const parts = [
+                    fa.holder_date_of_birth
+                        ? `Holder DOB: ${formatDate(fa.holder_date_of_birth)} (${holderAge !== null ? (holderAge < 18 ? `Under 18, Age ${holderAge}` : `18+, Age ${holderAge}`) : '—'}).`
+                        : 'Holder DOB is not set yet on this account.'
+                ];
+                if (sRelationship.value === 'self' && otherSelf) {
+                    parts.push(`Warning: ${otherSelf.full_name} (${otherSelf.student_code}) is already marked Self on this account.`);
+                } else if (sRelationship.value === 'self' && fa.holder_date_of_birth && iDob.value && iDob.value !== fa.holder_date_of_birth) {
+                    parts.push('Self profile DOB is locked for the user; match or update Holder DOB if needed.');
+                } else if (holderAge !== null && holderAge < 18) {
+                    parts.push('Under-18 accounts are normally restricted to one Self profile.');
+                }
+                accountHint.textContent = parts.join(' ');
+            };
+            sFamily.addEventListener('change', syncAccountUi);
+            sRelationship.addEventListener('change', syncAccountUi);
+            iDob.addEventListener('change', syncAccountUi);
+            syncAccountUi();
+
             const actions = el('div', 'admin-modal-actions');
             const cancelBtn = el('button', 'btn-outline portal-nav-btn', 'Cancel');
             cancelBtn.type = 'button';
@@ -1311,6 +1766,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 makeField('Address *', iAddr),
                 g4, gSchool, fCollege,
                 makeField('Account Status', sActive),
+                accountSection,
                 actions
             );
 
@@ -1324,6 +1780,20 @@ document.addEventListener('DOMContentLoaded', () => {
                 if (!iPhone.value.trim() && !iGPhone.value.trim()) {
                     showAlert(alertBox, 'At least one phone number (student or guardian) is required.');
                     return;
+                }
+                const selectedFamilyId = sFamily.value || null;
+                const selectedRelationship = selectedFamilyId ? (sRelationship.value === 'self' ? 'self' : 'child') : 'child';
+                if (selectedFamilyId && selectedRelationship === 'self') {
+                    const conflictingSelf = state.students.find(
+                        st => st.family_account_id === selectedFamilyId && st.relationship === 'self' && st.id !== student?.id
+                    );
+                    if (conflictingSelf) {
+                        showAlert(
+                            alertBox,
+                            `This account already has a Self profile (${conflictingSelf.full_name}, ${conflictingSelf.student_code}). Set that profile to Child first, or set this student as Child.`
+                        );
+                        return;
+                    }
                 }
                 saveBtn.disabled = true;
                 try {
@@ -1341,7 +1811,9 @@ document.addEventListener('DOMContentLoaded', () => {
                         school_name: occ === 'School' ? (iSchool.value.trim() || null) : null,
                         school_board: occ === 'School' ? (sBoard.value || null) : null,
                         college_name: occ === 'College' ? (iCollege.value.trim() || null) : null,
-                        active: sActive.value === 'true'
+                        active: sActive.value === 'true',
+                        family_account_id: selectedFamilyId,
+                        relationship: selectedRelationship
                     };
 
                     if (student) {
@@ -2365,10 +2837,15 @@ document.addEventListener('DOMContentLoaded', () => {
     document.getElementById('btn-export-csv')?.addEventListener('click', exportAttendanceCsv);
 
     document.getElementById('classes-filter-location')?.addEventListener('change', renderClasses);
-    ['students-search', 'students-filter-status', 'students-filter-active'].forEach(id => {
+    ['students-search', 'students-filter-status', 'students-filter-account', 'students-filter-active'].forEach(id => {
         const node = document.getElementById(id);
         node?.addEventListener('input', renderStudents);
         node?.addEventListener('change', renderStudents);
+    });
+    ['accounts-search', 'accounts-filter-age'].forEach(id => {
+        const node = document.getElementById(id);
+        node?.addEventListener('input', renderFamilyAccounts);
+        node?.addEventListener('change', renderFamilyAccounts);
     });
     document.getElementById('fees-month-input')?.addEventListener('change', (e) => {
         state.selectedFeeMonth = e.target.value || currentIstMonthYm();

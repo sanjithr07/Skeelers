@@ -201,15 +201,22 @@
                             </div>
                         </div>
 
-                        <div class="admin-filters admin-filters--3col">
+                        <div class="admin-filters">
                             <input type="search" id="students-search" class="admin-input"
-                                placeholder="Search name, SKL ID, phone, school/college...">
+                                placeholder="Search name, SKL ID, account email, phone, school/college...">
                             <select id="students-filter-status" class="admin-select" aria-label="Filter by occupation status">
                                 <option value="">All Statuses</option>
                                 <option value="School">School</option>
                                 <option value="College">College</option>
                                 <option value="Working">Working</option>
                                 <option value="Other">Other</option>
+                            </select>
+                            <select id="students-filter-account" class="admin-select" aria-label="Filter by account link">
+                                <option value="">All Accounts</option>
+                                <option value="linked">Linked to Account</option>
+                                <option value="unlinked">Unlinked (Walk-in)</option>
+                                <option value="self">Self Profiles</option>
+                                <option value="child">Child Profiles</option>
                             </select>
                             <select id="students-filter-active" class="admin-select" aria-label="Filter by active status">
                                 <option value="active">Active Only</option>
@@ -219,6 +226,28 @@
                         </div>
 
                         <div class="admin-table-wrap" id="students-list"></div>
+                    </div>
+
+                    <div class="admin-card">
+                        <div class="admin-card-header">
+                            <div>
+                                <h2>Registered Accounts</h2>
+                                <p class="admin-subtext">Portal logins grouped by email. Fix locked account holder DOB typos or add students directly to an existing account.</p>
+                            </div>
+                        </div>
+
+                        <div class="admin-filters admin-filters--2col">
+                            <input type="search" id="accounts-search" class="admin-input"
+                                placeholder="Search account email, phone, or linked student...">
+                            <select id="accounts-filter-age" class="admin-select" aria-label="Filter accounts by holder age">
+                                <option value="">All Account Holders</option>
+                                <option value="adult">18+ (Adult / Parent)</option>
+                                <option value="minor">Under 18</option>
+                                <option value="missing_dob">Holder DOB Missing</option>
+                            </select>
+                        </div>
+
+                        <div class="admin-table-wrap" id="family-accounts-list"></div>
                     </div>
                 </div>
 
@@ -363,6 +392,7 @@
                                 <select id="audit-filter-entity" class="admin-select" aria-label="Filter by entity">
                                     <option value="">All Events</option>
                                     <option value="student">Students</option>
+                                    <option value="family_account">Registered Accounts</option>
                                     <option value="student_fee">Monthly Fees</option>
                                     <option value="class_student">Class Roster</option>
                                     <option value="attendance_record">Attendance</option>

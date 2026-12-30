@@ -152,13 +152,17 @@ function createSamsAuthClient(storageKey, noticeKey) {
         return { ok: res.ok, status: res.status, data };
     }
 
-    async function signUp(email, password, redirectTo = '') {
+    async function signUp(email, password, redirectTo = '', userData = null) {
         const cleanRedirect = safeRedirectTarget(redirectTo);
         const qs = cleanRedirect ? `?redirect_to=${encodeURIComponent(cleanRedirect)}` : '';
-        const { ok, status, data } = await authRequest(`signup${qs}`, {
+        const body = {
             email: String(email || '').trim(),
             password: String(password || '')
-        });
+        };
+        if (userData && typeof userData === 'object') {
+            body.data = userData;
+        }
+        const { ok, status, data } = await authRequest(`signup${qs}`, body);
 
         if (!ok) {
             const err = new Error(extractAuthErrorMessage(data, 'Could not create your account. Please try again.'));

@@ -1,6 +1,5 @@
 document.addEventListener('DOMContentLoaded', () => {
     const DASHBOARD_URL = '/portal/student.html';
-    const REGISTER_URL = '/portal/register/';
     const FAMILY_AUTH = window.SAMS_FAMILY_AUTH;
 
     const cb = FAMILY_AUTH ? FAMILY_AUTH.consumeCallbackFromUrl() : { handled: false };
@@ -16,7 +15,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     const isRegisterPage = Boolean(document.getElementById('reg-account-card'));
 
-    // Handle auth email redirects that land on index.html (Site URL fallback, e.g. dashboard password reset)
+    // Handle auth email redirects that land on index.html (Site URL fallback)
     if (!isRegisterPage && cb.handled) {
         if (cb.error) {
             FAMILY_AUTH.setPendingNotice(cb.error, 'error');
@@ -28,7 +27,7 @@ document.addEventListener('DOMContentLoaded', () => {
             return;
         }
         if (cb.type === 'signup') {
-            FAMILY_AUTH.setPendingNotice('Email verified! Click + Add Student to register a student profile.', 'success');
+            FAMILY_AUTH.setPendingNotice('Email verified! Complete your student registration from your profile.', 'success');
             window.location.replace(DASHBOARD_URL);
             return;
         }
@@ -102,7 +101,7 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     // ------------------------------------------------------------------------
-    // STANDALONE /portal/register/ CONTROLLER (2-Step Account -> Student Flow)
+    // STANDALONE /portal/register/ CONTROLLER
     // ------------------------------------------------------------------------
     const UI = window.SAMS_FAMILY_UI;
     const closeMenu = UI.attachMobileDrawer();
@@ -119,6 +118,9 @@ document.addEventListener('DOMContentLoaded', () => {
     const signupForm = document.getElementById('reg-signup-form');
     const signupAlert = document.getElementById('reg-signup-alert');
     const signupEmail = document.getElementById('signup-email');
+    const signupDob = document.getElementById('signup-dob');
+    const signupAgeBadge = document.getElementById('signup-age-badge');
+    const signupDobNotice = document.getElementById('signup-dob-notice');
     const signupPassword = document.getElementById('signup-password');
     const signupPasswordConfirm = document.getElementById('signup-password-confirm');
     const signupSubmit = document.getElementById('reg-signup-submit');
@@ -131,7 +133,12 @@ document.addEventListener('DOMContentLoaded', () => {
     const regStudentEyebrow = document.getElementById('reg-student-eyebrow');
     const regStudentHeading = document.getElementById('reg-student-heading');
     const regStudentSubtitle = document.getElementById('reg-student-subtitle');
-    const regExistingSiblings = document.getElementById('reg-existing-siblings');
+    const regExistingProfiles = document.getElementById('reg-existing-profiles');
+    const regModePicker = document.getElementById('reg-mode-picker');
+    const modeSelfBtn = document.getElementById('btn-mode-self');
+    const modeChildBtn = document.getElementById('btn-mode-child');
+    const regLimitNotice = document.getElementById('reg-limit-notice');
+    const regDobLockHint = document.getElementById('reg-dob-lock-hint');
 
     const registerForm = document.getElementById('portal-register-form');
     const regAlert = document.getElementById('portal-register-alert');
@@ -158,8 +165,28 @@ document.addEventListener('DOMContentLoaded', () => {
         collegeName: 'reg-college-name'
     });
 
+    if (signupDob) {
+        signupDob.max = UI.todayLocalIso();
+    }
+
+    function updateSignupDobFeedback() {
+        const age = UI.calculateAge(signupDob?.value);
+        if (signupAgeBadge) {
+            signupAgeBadge.textContent = age === null ? 'Age: —' : `Age: ${age} yrs`;
+        }
+        if (signupDobNotice) {
+            signupDobNotice.classList.toggle('is-visible', age !== null && age < 18);
+        }
+    }
+    signupDob?.addEventListener('change', updateSignupDobFeedback);
+    signupDob?.addEventListener('input', updateSignupDobFeedback);
+    updateSignupDobFeedback();
+
     let pendingVerifyEmail = '';
     let resendCooldownTimer = null;
+    let currentUser = null;
+    let currentDashboard = null;
+    let activeRelationship = 'child';
 
     function showCard(view) {
         if (bootLoader) bootLoader.hidden = view !== 'boot';
@@ -198,63 +225,167 @@ document.addEventListener('DOMContentLoaded', () => {
         showCard('verify');
     }
 
+    function applyRegistrationMode(mode) {
+        const acct = currentDashboard?.account || {};
+        const children = Array.isArray(currentDashboard?.children) ? currentDashboard.children : [];
+        const isAdult = Boolean(acct.is_adult);
+        const els = studentFields.elements;
+
+        // Enforce adult/minor capability boundaries in UI too
+        if (!isAdult) {
+            activeRelationship = 'self';
+        } else if (!acct.can_register_self) {
+            activeRelationship = 'child';
+        } else {
+            activeRelationship = mode === 'self' ? 'self' : 'child';
+        }
+
+        if (modeSelfBtn) {
+            modeSelfBtn.classList.toggle('is-active', activeRelationship === 'self');
+            modeSelfBtn.setAttribute('aria-selected', activeRelationship === 'self' ? 'true' : 'false');
+        }
+        if (modeChildBtn) {
+            modeChildBtn.classList.toggle('is-active', activeRelationship === 'child');
+            modeChildBtn.setAttribute('aria-selected', activeRelationship === 'child' ? 'true' : 'false');
+        }
+
+        UI.showAlert(regAlert, '');
+
+        if (!isAdult) {
+            if (regStudentEyebrow) regStudentEyebrow.textContent = 'Student Registration';
+            if (regStudentHeading) regStudentHeading.textContent = 'Register My Profile';
+            if (regStudentSubtitle) {
+                regStudentSubtitle.textContent = 'Under-18 accounts can register their own skater profile. Parent/guardian contact details are required.';
+            }
+            studentFields.setDobLocked(true, acct.holder_date_of_birth);
+            if (regDobLockHint) regDobLockHint.hidden = false;
+            if (els.email && !els.email.value && currentUser?.email) {
+                els.email.value = currentUser.email;
+            }
+            return;
+        }
+
+        if (activeRelationship === 'self') {
+            if (regStudentEyebrow) regStudentEyebrow.textContent = 'Self Registration';
+            if (regStudentHeading) regStudentHeading.textContent = 'Register Myself';
+            if (regStudentSubtitle) {
+                regStudentSubtitle.textContent = 'Your date of birth is pre-filled from your account. Parent/guardian fields are optional.';
+            }
+            studentFields.setDobLocked(true, acct.holder_date_of_birth);
+            if (regDobLockHint) regDobLockHint.hidden = false;
+            if (els.email && currentUser?.email) {
+                els.email.value = currentUser.email;
+            }
+            // Clear guardian prefill if toggled from child -> self when blank/identical
+            if (els.phone && !els.phone.value && acct.primary_phone) {
+                els.phone.value = acct.primary_phone;
+            }
+        } else {
+            const hasChildAlready = children.some(c => c.student?.relationship === 'child');
+            if (regStudentEyebrow) regStudentEyebrow.textContent = 'Child Registration';
+            if (regStudentHeading) regStudentHeading.textContent = hasChildAlready ? 'Add Another Child' : 'Register My Child';
+            if (regStudentSubtitle) {
+                regStudentSubtitle.textContent = 'Enter your child\'s details below. You can add as many children as needed from your profile.';
+            }
+            studentFields.setDobLocked(false, '');
+            if (regDobLockHint) regDobLockHint.hidden = true;
+
+            const selfProfile = children.find(c => c.student?.relationship === 'self')?.student;
+            const firstChild = children.find(c => c.student?.relationship === 'child')?.student;
+            const contactSource = selfProfile || firstChild;
+
+            if (els.email && !els.email.value && currentUser?.email) {
+                els.email.value = currentUser.email;
+            }
+            if (contactSource) {
+                if (els.guardianName && !els.guardianName.value) {
+                    els.guardianName.value = selfProfile ? selfProfile.full_name : (firstChild?.guardian_name || '');
+                }
+                if (els.guardianPhone && !els.guardianPhone.value) {
+                    els.guardianPhone.value = selfProfile
+                        ? (selfProfile.phone || acct.primary_phone || '')
+                        : (firstChild?.guardian_phone || acct.primary_phone || '');
+                }
+                if (els.address && !els.address.value && contactSource.address) {
+                    els.address.value = contactSource.address;
+                }
+            } else if (acct.primary_phone && els.guardianPhone && !els.guardianPhone.value) {
+                els.guardianPhone.value = acct.primary_phone;
+            }
+            studentFields.refreshUi();
+        }
+    }
+
     function showStudentStep(user, dashboard) {
+        currentUser = user;
+        currentDashboard = dashboard;
+        const acct = dashboard?.account || {};
         const children = Array.isArray(dashboard?.children) ? dashboard.children : [];
-        const hasExisting = children.length > 0;
-        const firstChild = hasExisting ? children[0].student : null;
 
-        if (regStudentEyebrow) {
-            regStudentEyebrow.textContent = 'Student Registration';
-        }
-        if (regStudentHeading) {
-            regStudentHeading.textContent = hasExisting ? 'Add Another Student' : 'Add Student';
-        }
-        if (regStudentSubtitle) {
-            regStudentSubtitle.textContent = hasExisting
-                ? 'Saved contact details are pre-filled below. Update anything specific for this student.'
-                : 'Complete the student details below. You can add more students anytime from your profile.';
+        // Require holder DOB before registering students
+        if (!acct.holder_date_of_birth) {
+            FAMILY_AUTH.setPendingNotice('Please confirm your account date of birth before adding a student.', 'info');
+            window.location.replace(DASHBOARD_URL);
+            return;
         }
 
-        if (regExistingSiblings) {
-            regExistingSiblings.innerHTML = '';
-            if (hasExisting) {
+        if (regExistingProfiles) {
+            regExistingProfiles.innerHTML = '';
+            if (children.length > 0) {
                 const label = document.createElement('span');
                 label.className = 'portal-hint';
-                label.textContent = 'Already on this account: ';
-                regExistingSiblings.appendChild(label);
+                label.textContent = 'Already registered: ';
+                regExistingProfiles.appendChild(label);
                 children.forEach(c => {
                     const chip = document.createElement('span');
                     chip.className = 'portal-class-chip';
                     chip.textContent = `${c.student.student_code} · ${c.student.full_name}`;
-                    regExistingSiblings.appendChild(chip);
+                    regExistingProfiles.appendChild(chip);
                 });
-                regExistingSiblings.hidden = false;
+                regExistingProfiles.hidden = false;
             } else {
-                regExistingSiblings.hidden = true;
+                regExistingProfiles.hidden = true;
             }
         }
 
-        // Pre-fill family defaults safely without overwriting user edits
-        const els = studentFields.elements;
-        if (els.email && !els.email.value && user.email) {
-            els.email.value = user.email;
+        // Minor (< 18) with existing profile cannot add another profile
+        if (!acct.is_adult && children.length >= 1) {
+            if (regStudentEyebrow) regStudentEyebrow.textContent = 'Student Registration';
+            if (regStudentHeading) regStudentHeading.textContent = 'Profile Limit Reached';
+            if (regStudentSubtitle) regStudentSubtitle.textContent = '';
+            if (regModePicker) regModePicker.hidden = true;
+            if (registerForm) registerForm.hidden = true;
+            if (regLimitNotice) regLimitNotice.hidden = false;
+            showCard('student');
+            return;
         }
-        if (firstChild) {
-            if (els.guardianName && !els.guardianName.value && firstChild.guardian_name) {
-                els.guardianName.value = firstChild.guardian_name;
-            }
-            if (els.guardianPhone && !els.guardianPhone.value && (firstChild.guardian_phone || dashboard?.account?.primary_phone)) {
-                els.guardianPhone.value = firstChild.guardian_phone || dashboard.account.primary_phone;
-            }
-            if (els.address && !els.address.value && firstChild.address) {
-                els.address.value = firstChild.address;
-            }
-        } else if (dashboard?.account?.primary_phone && els.guardianPhone && !els.guardianPhone.value) {
-            els.guardianPhone.value = dashboard.account.primary_phone;
+
+        if (registerForm) registerForm.hidden = false;
+        if (regLimitNotice) regLimitNotice.hidden = true;
+
+        const showPicker = Boolean(acct.is_adult && acct.can_register_self);
+        if (regModePicker) regModePicker.hidden = !showPicker;
+
+        const params = new URLSearchParams(window.location.search || '');
+        const requestedMode = (params.get('mode') || '').toLowerCase();
+
+        let initialMode = 'child';
+        if (!acct.is_adult) {
+            initialMode = 'self';
+        } else if (!acct.can_register_self) {
+            initialMode = 'child';
+        } else if (requestedMode === 'child') {
+            initialMode = 'child';
+        } else {
+            initialMode = 'self';
         }
-        studentFields.refreshUi();
+
+        applyRegistrationMode(initialMode);
         showCard('student');
     }
+
+    modeSelfBtn?.addEventListener('click', () => applyRegistrationMode('self'));
+    modeChildBtn?.addEventListener('click', () => applyRegistrationMode('child'));
 
     async function bootRegisterFlow() {
         const pendingNotice = FAMILY_AUTH.consumePendingNotice();
@@ -282,8 +413,6 @@ document.addEventListener('DOMContentLoaded', () => {
                     showStudentStep(user, dashboard);
                     if (pendingNotice?.message) {
                         UI.showAlert(regAlert, pendingNotice.message, pendingNotice.type || 'success');
-                    } else if (cb.handled && cb.type === 'signup') {
-                        UI.showAlert(regAlert, 'Email verified! Now fill in the student details to finish registration.', 'success');
                     }
                     return;
                 }
@@ -305,11 +434,17 @@ document.addEventListener('DOMContentLoaded', () => {
         UI.showAlert(signupAlert, '');
 
         const email = signupEmail.value.trim().toLowerCase();
+        const dob = signupDob?.value || '';
+        const age = UI.calculateAge(dob);
         const password = signupPassword.value;
         const confirmPw = signupPasswordConfirm.value;
 
         if (!email || !email.includes('@')) {
             UI.showAlert(signupAlert, 'Please enter a valid email address.');
+            return;
+        }
+        if (age === null) {
+            UI.showAlert(signupAlert, 'Please enter the account holder\'s date of birth.');
             return;
         }
         if (password.length < 8) {
@@ -326,10 +461,11 @@ document.addEventListener('DOMContentLoaded', () => {
 
         try {
             const redirectUrl = `${window.location.origin}${DASHBOARD_URL}`;
-            const res = await FAMILY_AUTH.signUp(email, password, redirectUrl);
+            const res = await FAMILY_AUTH.signUp(email, password, redirectUrl, { holder_dob: dob });
 
             if (res.hasSession) {
-                FAMILY_AUTH.setPendingNotice('Account created! Click + Add Student to add a student profile.', 'success');
+                await FAMILY_AUTH.rpc('family_ensure_account', { p_holder_dob: dob }).catch(() => null);
+                FAMILY_AUTH.setPendingNotice('Account created! Choose how you would like to register below.', 'success');
                 window.location.href = DASHBOARD_URL;
                 return;
             } else if (res.accountExistsHint) {
@@ -402,7 +538,10 @@ document.addEventListener('DOMContentLoaded', () => {
         regSubmit.textContent = 'Saving Student...';
 
         try {
-            const res = await FAMILY_AUTH.rpc('family_register_student', payload);
+            const res = await FAMILY_AUTH.rpc('family_register_student', {
+                ...payload,
+                p_relationship: activeRelationship
+            });
 
             if (res?.status === 'created' && res?.student) {
                 FAMILY_AUTH.setPendingNotice(

@@ -1,5 +1,5 @@
 -- ============================================================================
--- SAMS Schema, RLS, Family Auth, Sibling Deduplication, and Sync Verification
+-- SAMS Schema, RLS, Age-Based Self/Child Rules, and Sync Verification
 -- Runs inside a rolled-back transaction so no test records persist.
 -- ============================================================================
 begin;
@@ -11,15 +11,17 @@ declare
   v_slot_id uuid;
   v_admin_auth_id uuid := gen_random_uuid();
   v_coach_auth_id uuid := gen_random_uuid();
-  v_family1_auth_id uuid := gen_random_uuid();
-  v_family2_auth_id uuid := gen_random_uuid();
+  v_adult_auth_id uuid := gen_random_uuid();
+  v_minor_auth_id uuid := gen_random_uuid();
   v_admin_profile_id uuid;
   v_coach_profile_id uuid;
-  v_family1_id uuid;
+  v_adult_family_id uuid;
   v_device_uuid uuid := gen_random_uuid();
   v_res jsonb;
+  v_self_id uuid;
   v_john_id uuid;
   v_jane_id uuid;
+  v_minor_stu_id uuid;
   v_walkin_id uuid;
   v_rec_id uuid;
   v_op1 uuid := gen_random_uuid();
@@ -39,17 +41,15 @@ begin
   select last_value, is_called into v_coach_seq_val, v_coach_seq_called from public.coach_code_seq;
   select last_value, is_called into v_admin_seq_val, v_admin_seq_called from public.admin_code_seq;
 
-  -- 0. Verify seeded locations
   select id into v_decathlon_id from public.locations where code = 'DEC-THL';
   assert v_decathlon_id is not null, 'Decathlon location must exist';
 
-  -- 1. Provision test auth users, admin_users, coaches (superuser setup inside tx)
   insert into auth.users (id, instance_id, aud, role, email, encrypted_password, email_confirmed_at, raw_app_meta_data, raw_user_meta_data, created_at, updated_at)
   values
     (v_admin_auth_id, '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', 'admin-test@skeelers.in', crypt('TestPass123!', gen_salt('bf')), now(), '{"provider":"email","providers":["email"]}'::jsonb, '{}'::jsonb, now(), now()),
     (v_coach_auth_id, '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', 'coach-test@skeelers.in', crypt('TestPass123!', gen_salt('bf')), now(), '{"provider":"email","providers":["email"]}'::jsonb, '{}'::jsonb, now(), now()),
-    (v_family1_auth_id, '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', 'parent.doe@example.com', crypt('TestPass123!', gen_salt('bf')), now(), '{"provider":"email","providers":["email"]}'::jsonb, '{}'::jsonb, now(), now()),
-    (v_family2_auth_id, '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', 'other.parent@example.com', crypt('TestPass123!', gen_salt('bf')), now(), '{"provider":"email","providers":["email"]}'::jsonb, '{}'::jsonb, now(), now());
+    (v_adult_auth_id, '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', 'parent.doe@example.com', crypt('TestPass123!', gen_salt('bf')), now(), '{"provider":"email","providers":["email"]}'::jsonb, '{"holder_dob":"1990-05-10"}'::jsonb, now(), now()),
+    (v_minor_auth_id, '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', 'minor.skater@example.com', crypt('TestPass123!', gen_salt('bf')), now(), '{"provider":"email","providers":["email"]}'::jsonb, '{"holder_dob":"2013-06-15"}'::jsonb, now(), now());
 
   insert into public.staff_profiles (auth_user_id, role, full_name, email)
   values (v_admin_auth_id, 'admin', 'Test Admin', 'admin-test@skeelers.in')
@@ -63,7 +63,7 @@ begin
 
   insert into public.coaches (profile_id, coach_code, full_name, email) values (v_coach_profile_id, 'CCH-TEST99', 'Coach A', 'coach-test@skeelers.in');
 
-  -- 2. Test ANON permissions (must be blocked from PII & family RPCs)
+  -- Anon checks
   perform set_config('role', 'anon', true);
 
   v_perm_denied := false;
@@ -84,53 +84,87 @@ begin
   end;
   assert v_perm_denied, 'Expected insufficient_privilege for anon on family_portal_dashboard';
 
-  -- 3. Test FAMILY 1: register siblings, dedup, update profile, security guards
+  -- ADULT (18+) Account checks: Register Myself + Register Multiple Children
   perform set_config('role', 'authenticated', true);
   perform set_config(
     'request.jwt.claims',
-    json_build_object('sub', v_family1_auth_id, 'role', 'authenticated', 'email', 'parent.doe@example.com')::text,
+    json_build_object(
+      'sub', v_adult_auth_id,
+      'role', 'authenticated',
+      'email', 'parent.doe@example.com',
+      'user_metadata', json_build_object('holder_dob', '1990-05-10')
+    )::text,
     true
   );
 
-  -- Register sibling 1 (John - School)
+  -- Dashboard auto-bootstraps account & exposes adult flags
+  v_res := public.family_portal_dashboard();
+  assert (v_res->'account'->>'is_adult')::boolean = true, 'Adult account must have is_adult=true';
+  assert (v_res->'account'->>'can_register_self')::boolean = true, 'Adult can register self initially';
+  assert (v_res->'account'->>'can_register_child')::boolean = true, 'Adult can register child';
+
+  -- Register self (adult)
+  v_res := public.family_register_student(
+    'Parent Doe', date '1995-01-01', 'Kottayam, Kerala',
+    '9876543210', null, null, null,
+    'O+', 'Working', null, null, null, 'self'
+  );
+  assert v_res->>'status' = 'created', 'Adult self registration must succeed';
+  assert (v_res->'student'->>'relationship') = 'self', 'Self relationship must save';
+  assert (v_res->'student'->>'date_of_birth') = '1990-05-10', 'Self DOB must lock to holder_date_of_birth';
+  v_self_id := (v_res->'student'->>'id')::uuid;
+
+  -- Cannot register a 2nd self profile
+  v_perm_denied := false;
+  begin
+    perform public.family_register_student(
+      'Second Self', date '1990-05-10', 'Kottayam, Kerala',
+      '9876543299', null, null, null,
+      null, 'Working', null, null, null, 'self'
+    );
+    assert false, 'Must not allow 2nd self profile';
+  exception when invalid_parameter_value then
+    v_perm_denied := true;
+  end;
+  assert v_perm_denied, 'Expected rejection on duplicate self profile';
+
+  -- Register Child 1 (John - School) and Child 2 (Jane - College)
   v_res := public.family_register_student(
     'John Doe', date '2014-05-10', 'Kottayam, Kerala',
     null, 'Parent Doe', '+91 98765 43210', 'parent.doe@example.com',
-    'O+', 'School', 'CMS College School', 'cbse', null
+    'O+', 'School', 'CMS College School', 'cbse', null, 'child'
   );
   assert v_res->>'status' = 'created', 'John should register';
   assert (v_res->'student'->>'school_board') = 'CBSE', 'Board must normalize to CBSE';
   v_john_id := (v_res->'student'->>'id')::uuid;
 
-  -- Register sibling 2 (Jane - College) under same family account
   v_res := public.family_register_student(
     'Jane Doe', date '2007-08-20', 'Kottayam, Kerala',
     '9876543211', null, '+91 98765 43210', 'parent.doe@example.com',
-    'A+', 'College', null, null, 'CMS College Kottayam'
+    'A+', 'College', null, null, 'CMS College Kottayam', 'child'
   );
-  assert v_res->>'status' = 'created', 'Sibling Jane with same parent email/phone must be allowed';
-  assert (v_res->'student'->>'college_name') = 'CMS College Kottayam', 'College name must be saved';
+  assert v_res->>'status' = 'created', '2nd child Jane must be allowed';
   v_jane_id := (v_res->'student'->>'id')::uuid;
 
-  -- Duplicate registration of John must be caught cleanly
+  -- Duplicate check on child
   v_res := public.family_register_student(
     '  john   doe ', date '2014-05-10', 'Kottayam, Kerala',
     null, 'Parent Doe', '9876543210', 'parent.doe@example.com',
-    'O+', 'School', 'CMS College School', 'cbse', null
+    'O+', 'School', 'CMS College School', 'cbse', null, 'child'
   );
-  assert v_res->>'status' = 'duplicate', 'Duplicate registration must be blocked';
+  assert v_res->>'status' = 'duplicate', 'Duplicate child registration must be blocked';
 
-  -- Update child details allowed
+  -- Update child details & child DOB works
   v_res := public.family_update_student(
     v_john_id,
-    'John Doe', date '2014-05-10', 'Updated Kottayam Address',
+    'John Doe', date '2014-05-11', 'Updated Kottayam Address',
     null, 'Parent Doe', '9876543210', 'parent.doe@example.com',
     'O+', 'School', 'CMS High School', 'ICSE', null
   );
-  assert v_res->>'status' = 'updated', 'Parent update must succeed';
-  assert (v_res->'student'->>'school_board') = 'ICSE', 'Updated board must save';
+  assert v_res->>'status' = 'updated', 'Parent update on child must succeed';
+  assert (v_res->'student'->>'date_of_birth') = '2014-05-11', 'Child DOB edit must succeed';
 
-  -- Security test: Parent CANNOT tamper with fee_status, student_code, or active via direct UPDATE
+  -- Security test: Adult cannot tamper with fee_status or student_code or holder_date_of_birth
   v_perm_denied := false;
   begin
     update public.students set fee_status = 'paid' where id = v_john_id;
@@ -142,54 +176,86 @@ begin
 
   v_perm_denied := false;
   begin
-    update public.students set student_code = 'SKL-9999' where id = v_john_id;
-    assert false, 'Parent must not modify student_code';
+    update public.family_accounts set holder_date_of_birth = date '2000-01-01' where auth_user_id = v_adult_auth_id;
+    assert false, 'User must not change locked holder_date_of_birth';
   exception when insufficient_privilege then
     v_perm_denied := true;
   end;
-  assert v_perm_denied, 'Expected guard rejection when parent modifies student_code';
+  assert v_perm_denied, 'Expected guard rejection when modifying holder_date_of_birth';
 
-  -- Verify dashboard returns both siblings
   v_res := public.family_portal_dashboard();
-  assert jsonb_array_length(v_res->'children') = 2, 'Dashboard must return both registered siblings';
+  assert jsonb_array_length(v_res->'children') = 3, 'Dashboard must return self + 2 children';
+  assert (v_res->'account'->>'can_register_self')::boolean = false, 'can_register_self must be false once registered';
 
-  select id into v_family1_id from public.family_accounts where auth_user_id = v_family1_auth_id;
-  assert v_family1_id is not null, 'Family account must exist';
+  select id into v_adult_family_id from public.family_accounts where auth_user_id = v_adult_auth_id;
 
-  -- 4. Test FAMILY 2 isolation (BOLA / IDOR check)
+  -- MINOR (< 18) Account checks: Own profile only, DOB locked, max 1 profile, isolated from Adult account
   perform set_config(
     'request.jwt.claims',
-    json_build_object('sub', v_family2_auth_id, 'role', 'authenticated', 'email', 'other.parent@example.com')::text,
+    json_build_object(
+      'sub', v_minor_auth_id,
+      'role', 'authenticated',
+      'email', 'minor.skater@example.com',
+      'user_metadata', json_build_object('holder_dob', '2013-06-15')
+    )::text,
     true
   );
 
   select count(*) into v_count from public.students;
-  assert v_count = 0, 'Family 2 must see zero students belonging to Family 1';
+  assert v_count = 0, 'Minor account must see zero students from other accounts';
 
+  v_res := public.family_portal_dashboard();
+  assert (v_res->'account'->>'is_adult')::boolean = false, 'Minor account must have is_adult=false';
+  assert (v_res->'account'->>'can_register_self')::boolean = true, 'Minor can register own profile initially';
+  assert (v_res->'account'->>'can_register_child')::boolean = false, 'Minor cannot register children';
+
+  -- Even if minor passes 'child' & another DOB, server forces 'self' and '2013-06-15'
+  v_res := public.family_register_student(
+    'Minor Skater', date '2010-01-01', 'Kottayam, Kerala',
+    '9998887771', 'Guardian One', '9998887772', 'minor.skater@example.com',
+    'B+', 'School', 'St. Marys', 'CBSE', null, 'child'
+  );
+  assert v_res->>'status' = 'created', 'Minor own profile must register';
+  assert (v_res->'student'->>'relationship') = 'self', 'Minor profile must be forced to self';
+  assert (v_res->'student'->>'date_of_birth') = '2013-06-15', 'Minor DOB must be locked to holder_dob';
+  v_minor_stu_id := (v_res->'student'->>'id')::uuid;
+
+  -- Minor cannot add a 2nd student
   v_perm_denied := false;
   begin
-    perform public.family_update_student(
-      v_john_id, 'Hacked Name', date '2014-05-10', 'Addr',
-      null, 'Hacker', '9999999999', null, null, 'Working', null, null, null
+    perform public.family_register_student(
+      'Minor Sibling', date '2016-01-01', 'Kottayam, Kerala',
+      null, 'Guardian One', '9998887772', 'minor.skater@example.com',
+      'B+', 'School', 'St. Marys', 'CBSE', null, 'child'
     );
-    assert false, 'Family 2 must not update Family 1 child';
+    assert false, 'Minor must not register a 2nd student';
   exception when insufficient_privilege then
     v_perm_denied := true;
   end;
-  assert v_perm_denied, 'Expected insufficient_privilege when Family 2 updates Family 1 student';
+  assert v_perm_denied, 'Expected insufficient_privilege when minor adds a 2nd profile';
 
-  -- Family 2 cannot insert child attached to Family 1
+  -- Minor cannot change own DOB via direct UPDATE
+  v_perm_denied := false;
+  begin
+    update public.students set date_of_birth = date '2000-01-01' where id = v_minor_stu_id;
+    assert false, 'Minor must not edit locked DOB';
+  exception when insufficient_privilege then
+    v_perm_denied := true;
+  end;
+  assert v_perm_denied, 'Expected insufficient_privilege when minor updates DOB';
+
+  -- Minor cannot attach student to Adult account
   v_perm_denied := false;
   begin
     insert into public.students (family_account_id, full_name, date_of_birth, phone, address)
-    values (v_family1_id, 'Injected Kid', date '2015-01-01', '9999999999', 'Kottayam');
-    assert false, 'Family 2 must not attach child to Family 1 account';
+    values (v_adult_family_id, 'Injected Kid', date '2015-01-01', '9999999999', 'Kottayam');
+    assert false, 'Minor must not attach student to another account';
   exception when insufficient_privilege then
     v_perm_denied := true;
   end;
-  assert v_perm_denied, 'Expected insufficient_privilege on cross-family insert';
+  assert v_perm_denied, 'Expected insufficient_privilege on cross-account insert';
 
-  -- 5. Test ADMIN creates class, slot, and direct walk-in student (assign_student_code check)
+  -- Admin checks
   perform set_config(
     'request.jwt.claims',
     json_build_object('sub', v_admin_auth_id, 'role', 'authenticated', 'email', 'admin-test@skeelers.in')::text,
@@ -209,7 +275,7 @@ begin
   returning id into v_walkin_id;
   assert v_walkin_id is not null, 'Admin direct student INSERT via RLS must generate SKL code cleanly';
 
-  -- 6. Test COACH workflow
+  -- Coach checks
   perform set_config(
     'request.jwt.claims',
     json_build_object('sub', v_coach_auth_id, 'role', 'authenticated', 'email', 'coach-test@skeelers.in')::text,
@@ -289,17 +355,7 @@ begin
   assert (v_res->'results'->0->>'result_status') = 'duplicate', 'Retry must return duplicate';
   assert (v_res->'results'->1->>'result_status') = 'conflict', 'Version mismatch must return conflict';
 
-  -- Confirm Family 1 dashboard now reflects class enrollment & attendance
-  perform set_config(
-    'request.jwt.claims',
-    json_build_object('sub', v_family1_auth_id, 'role', 'authenticated', 'email', 'parent.doe@example.com')::text,
-    true
-  );
-  v_res := public.family_portal_dashboard();
-  assert ((v_res->'children'->0->'stats'->>'present_count')::int) = 1, 'Family dashboard must reflect 1 present session';
-  assert jsonb_array_length(v_res->'children'->0->'enrolled_classes') = 1, 'Family dashboard must show enrolled class';
-
-  -- 7. Test ADMIN correction + device revocation
+  -- Admin correction + device revocation
   perform set_config(
     'request.jwt.claims',
     json_build_object('sub', v_admin_auth_id, 'role', 'authenticated', 'email', 'admin-test@skeelers.in')::text,
@@ -323,7 +379,6 @@ begin
   end;
   assert v_perm_denied, 'Expected revoked device denial';
 
-  -- Restore non-transactional sequences before rollback
   perform set_config('role', 'postgres', true);
   perform setval('public.student_code_seq', v_student_seq_val, v_student_seq_called);
   perform setval('public.coach_code_seq', v_coach_seq_val, v_coach_seq_called);

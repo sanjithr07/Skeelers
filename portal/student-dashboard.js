@@ -13,13 +13,22 @@ document.addEventListener('DOMContentLoaded', () => {
     const signinCard = document.getElementById('dashboard-signin-card');
     const forgotCard = document.getElementById('dashboard-forgot-card');
     const resetCard = document.getElementById('dashboard-reset-card');
+    const dobCard = document.getElementById('dashboard-dob-card');
     const profileCard = document.getElementById('dashboard-profile-card');
 
     // Header auth-only buttons/links
     const refreshBtns = document.querySelectorAll('[data-action="refresh"]');
     const changePwBtns = document.querySelectorAll('[data-action="change-password"]');
     const signoutBtns = document.querySelectorAll('[data-action="signout"]');
-    const authOnlyLinks = document.querySelectorAll('[data-auth-only]');
+    const addStudentNavLinks = document.querySelectorAll('[data-add-student-nav]');
+
+    // Confirm Holder DOB elements (legacy/fallback)
+    const dobForm = document.getElementById('dashboard-dob-form');
+    const dobAlert = document.getElementById('dashboard-dob-alert');
+    const holderDobInput = document.getElementById('dash-holder-dob');
+    const holderAgeBadge = document.getElementById('dash-holder-age-badge');
+    const holderDobNotice = document.getElementById('dash-holder-dob-notice');
+    const dobSubmit = document.getElementById('dashboard-dob-submit');
 
     // Sign In elements
     const signinForm = document.getElementById('dashboard-signin-form');
@@ -49,6 +58,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     // Family Dashboard elements
     const dashFamilyEmail = document.getElementById('dash-family-email');
+    const dashAccountActions = document.getElementById('dash-account-actions');
     const siblingTabs = document.getElementById('dashboard-sibling-tabs');
     const headingEyebrow = document.getElementById('dash-eyebrow');
     const headingName = document.getElementById('dash-heading-name');
@@ -59,6 +69,7 @@ document.addEventListener('DOMContentLoaded', () => {
     // Inline Edit Child elements
     const editForm = document.getElementById('dashboard-edit-form');
     const editAlert = document.getElementById('dashboard-edit-alert');
+    const editDobLockHint = document.getElementById('edit-dob-lock-hint');
     const editSubmit = document.getElementById('dashboard-edit-submit');
     const editCancelBtn = document.getElementById('btn-edit-cancel');
     const editCancelTopBtn = document.getElementById('btn-edit-cancel-top');
@@ -136,13 +147,16 @@ document.addEventListener('DOMContentLoaded', () => {
         if (signinCard) signinCard.hidden = view !== 'signin';
         if (forgotCard) forgotCard.hidden = view !== 'forgot';
         if (resetCard) resetCard.hidden = view !== 'reset';
+        if (dobCard) dobCard.hidden = view !== 'dob';
         if (profileCard) profileCard.hidden = view !== 'profile';
 
-        const isAuthed = view === 'profile' || view === 'reset';
+        const isAuthed = view === 'profile' || view === 'reset' || view === 'dob';
         const showDashActions = view === 'profile';
         refreshBtns.forEach(btn => { btn.hidden = !showDashActions; });
         changePwBtns.forEach(btn => { btn.hidden = !showDashActions; });
-        authOnlyLinks.forEach(el => { el.hidden = !showDashActions; });
+        if (!showDashActions) {
+            addStudentNavLinks.forEach(el => { el.hidden = true; });
+        }
         signoutBtns.forEach(btn => { btn.hidden = !isAuthed; });
     }
 
@@ -188,6 +202,7 @@ document.addEventListener('DOMContentLoaded', () => {
         state.isEditing = true;
         state.editingStudentId = student.id;
         editFields.populate(student);
+        if (editDobLockHint) editDobLockHint.hidden = !student.dob_locked;
         UI.showAlert(editAlert, '');
         if (profileContent) profileContent.hidden = true;
         if (editForm) editForm.hidden = false;
@@ -208,8 +223,9 @@ document.addEventListener('DOMContentLoaded', () => {
         const feeHistory = Array.isArray(childData?.fee_history) ? childData.fee_history : [];
 
         if (headingEyebrow) {
+            const relTag = st.relationship === 'self' ? ' · Self' : (st.relationship === 'child' ? ' · Child' : '');
             const statusTag = st.active === false ? ' · Inactive' : '';
-            headingEyebrow.textContent = st.student_code ? `Student Record · ${st.student_code}${statusTag}` : 'Student Record';
+            headingEyebrow.textContent = st.student_code ? `Student Record · ${st.student_code}${relTag}${statusTag}` : 'Student Record';
         }
         if (headingName) {
             headingName.textContent = st.full_name || 'Student Profile';
@@ -333,14 +349,54 @@ document.addEventListener('DOMContentLoaded', () => {
         profileContent.appendChild(grid);
     }
 
+    function updateAccountActionControls(acct, children) {
+        const isAdult = Boolean(acct.is_adult);
+        const canSelf = Boolean(acct.can_register_self);
+        const canChild = Boolean(acct.can_register_child);
+        const canAddAny = canSelf || canChild;
+        const hasChildAlready = children.some(c => c.student?.relationship === 'child');
+
+        addStudentNavLinks.forEach(link => {
+            link.hidden = !canAddAny;
+            if (canAddAny) {
+                link.href = (!canSelf && canChild) ? `${REGISTER_URL}?mode=child` : REGISTER_URL;
+                link.textContent = (!canSelf && canChild) ? '+ Add Child' : '+ Add Student';
+            }
+        });
+
+        if (!dashAccountActions) return;
+        dashAccountActions.innerHTML = '';
+
+        if (isAdult) {
+            if (canSelf) {
+                const selfBtn = createEl('a', 'btn-outline portal-nav-btn', 'Register Myself');
+                selfBtn.href = `${REGISTER_URL}?mode=self`;
+                dashAccountActions.appendChild(selfBtn);
+            }
+            const childBtn = createEl(
+                'a',
+                'btn-outline portal-nav-btn',
+                hasChildAlready ? '+ Add Child' : 'Register My Child'
+            );
+            childBtn.href = `${REGISTER_URL}?mode=child`;
+            dashAccountActions.appendChild(childBtn);
+        } else if (canSelf) {
+            const minorBtn = createEl('a', 'btn-outline portal-nav-btn', 'Register My Profile');
+            minorBtn.href = `${REGISTER_URL}?mode=self`;
+            dashAccountActions.appendChild(minorBtn);
+        }
+    }
+
     function renderDashboard(dashboard, bannerMessage = '') {
         state.dashboard = dashboard;
         closeEditMode();
 
-        const email = dashboard?.account?.email || state.user?.email || FAMILY_AUTH.getStoredUserEmail() || '—';
+        const acct = dashboard?.account || {};
+        const email = acct.email || state.user?.email || FAMILY_AUTH.getStoredUserEmail() || '—';
         if (dashFamilyEmail) dashFamilyEmail.textContent = email;
 
         const children = Array.isArray(dashboard?.children) ? dashboard.children : [];
+        updateAccountActionControls(acct, children);
         UI.showAlert(profileAlert, bannerMessage, bannerMessage ? 'success' : 'info');
 
         if (children.length === 0) {
@@ -350,21 +406,40 @@ document.addEventListener('DOMContentLoaded', () => {
                 siblingTabs.hidden = true;
             }
             if (headingEyebrow) headingEyebrow.textContent = 'Account Ready';
-            if (headingName) headingName.textContent = 'No Students Registered Yet';
+            if (headingName) {
+                headingName.textContent = acct.is_adult ? 'No Student Profiles Yet' : 'Complete Your Student Profile';
+            }
             if (agePill) agePill.hidden = true;
 
             profileContent.innerHTML = '';
             const emptyCard = createEl('div', 'portal-empty-card');
-            emptyCard.appendChild(
-                createEl(
-                    'p',
-                    'portal-subtitle',
-                    'No student profiles are linked to this account yet. Add a student below to track attendance and monthly fees.'
-                )
-            );
-            const cta = createEl('a', 'btn-primary portal-nav-btn', '+ Add Student');
-            cta.href = REGISTER_URL;
-            emptyCard.appendChild(cta);
+            if (acct.is_adult) {
+                emptyCard.appendChild(
+                    createEl(
+                        'p',
+                        'portal-subtitle',
+                        'You can register yourself as a skater, register your child, or both.'
+                    )
+                );
+                const btnRow = createEl('div', 'portal-empty-actions');
+                const selfCta = createEl('a', 'btn-primary portal-nav-btn', 'Register Myself');
+                selfCta.href = `${REGISTER_URL}?mode=self`;
+                const childCta = createEl('a', 'btn-outline portal-nav-btn', 'Register My Child');
+                childCta.href = `${REGISTER_URL}?mode=child`;
+                btnRow.append(selfCta, childCta);
+                emptyCard.appendChild(btnRow);
+            } else {
+                emptyCard.appendChild(
+                    createEl(
+                        'p',
+                        'portal-subtitle',
+                        'Under-18 accounts can register their own skater profile (parent/guardian contact details required).'
+                    )
+                );
+                const cta = createEl('a', 'btn-primary portal-nav-btn', 'Register My Profile');
+                cta.href = `${REGISTER_URL}?mode=self`;
+                emptyCard.appendChild(cta);
+            }
             profileContent.appendChild(emptyCard);
             return;
         }
@@ -430,6 +505,12 @@ document.addEventListener('DOMContentLoaded', () => {
 
             const dashboard = await FAMILY_AUTH.rpc('family_portal_dashboard');
             const notice = silent ? FAMILY_AUTH.consumePendingNotice() : null;
+            if (!dashboard?.account?.holder_date_of_birth) {
+                UI.showAlert(dobAlert, notice?.message || '');
+                showView('dob');
+                holderDobInput?.focus();
+                return;
+            }
             showView('profile');
             renderDashboard(dashboard, notice?.message || '');
             if (!silent) {
@@ -672,6 +753,40 @@ document.addEventListener('DOMContentLoaded', () => {
         } finally {
             resetSubmit.disabled = false;
             resetSubmit.textContent = 'Save New Password';
+        }
+    });
+
+    if (holderDobInput) {
+        holderDobInput.max = UI.todayLocalIso();
+        const updateHolderDobUi = () => {
+            const age = UI.calculateAge(holderDobInput.value);
+            if (holderAgeBadge) holderAgeBadge.textContent = age === null ? 'Age: —' : `Age: ${age} yrs`;
+            if (holderDobNotice) holderDobNotice.classList.toggle('is-visible', age !== null && age < 18);
+        };
+        holderDobInput.addEventListener('change', updateHolderDobUi);
+        holderDobInput.addEventListener('input', updateHolderDobUi);
+        updateHolderDobUi();
+    }
+
+    dobForm?.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        UI.showAlert(dobAlert, '');
+        const dob = holderDobInput?.value || '';
+        const age = UI.calculateAge(dob);
+        if (age === null) {
+            UI.showAlert(dobAlert, 'Please enter a valid date of birth.');
+            return;
+        }
+        dobSubmit.disabled = true;
+        dobSubmit.textContent = 'Saving...';
+        try {
+            await FAMILY_AUTH.rpc('family_ensure_account', { p_holder_dob: dob });
+            await loadFromServer(true);
+        } catch (err) {
+            UI.showAlert(dobAlert, err.message || 'Could not save date of birth.');
+        } finally {
+            dobSubmit.disabled = false;
+            dobSubmit.textContent = 'Continue to Profile';
         }
     });
 
