@@ -205,7 +205,8 @@
     color: var(--text-muted);
 }
 
-.portal-switch button {
+.portal-switch button,
+.portal-switch a {
     background: none;
     border: none;
     color: var(--accent);
@@ -216,7 +217,8 @@
     text-underline-offset: 3px;
 }
 
-.portal-switch button:hover {
+.portal-switch button:hover,
+.portal-switch a:hover {
     color: var(--accent-hover);
 }
 

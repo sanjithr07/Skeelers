@@ -1,39 +1,61 @@
 document.addEventListener('DOMContentLoaded', () => {
-    const modal = document.getElementById('modal-student-portal');
-    if (!modal) return;
+    const DASHBOARD_URL = '/portal/student.html';
 
-    const modalBox = modal.querySelector('.modal-box');
-    const closeBtn = modal.querySelector('.close-modal-btn');
-
-    const views = {
-        signin: document.getElementById('portal-view-signin'),
-        register: document.getElementById('portal-view-register')
-    };
-
-    const headerEyebrow = document.getElementById('portal-header-eyebrow');
-    const headerTitle = document.getElementById('portal-header-title');
-    const headerSubtitle = document.getElementById('portal-header-subtitle');
-
-    // Navbar auth state elements
-    const navRegisterBtn = document.getElementById('nav-register-btn');
+    // Navbar & contact auth state elements (index.html)
+    const navSigninBtn = document.getElementById('nav-register-btn');
     const navProfileBtn = document.getElementById('nav-profile-btn');
     const navProfileInitials = document.getElementById('nav-profile-initials');
-    const mobileRegisterBtn = document.getElementById('mobile-register-btn');
+    const mobileSigninBtn = document.getElementById('mobile-register-btn');
     const mobileProfileBtn = document.getElementById('mobile-profile-btn');
     const contactSigninBtn = document.getElementById('btn-portal-signin');
     const contactRegisterBtn = document.getElementById('btn-portal-register');
 
-    // Sign-in form elements
-    const signinForm = document.getElementById('portal-signin-form');
-    const signinName = document.getElementById('signin-full-name');
-    const signinDob = document.getElementById('signin-dob');
-    const signinPhoneWrap = document.getElementById('signin-phone-wrap');
-    const signinPhone = document.getElementById('signin-phone');
-    const signinAlert = document.getElementById('portal-signin-alert');
-    const signinSubmit = document.getElementById('portal-signin-submit');
+    function getInitials(fullName) {
+        const parts = String(fullName || '').trim().split(/\s+/).filter(Boolean);
+        if (parts.length === 0) return 'S';
+        if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+        return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
+    }
 
-    // Register form elements
+    function setHeaderAuthState(student) {
+        const isSignedIn = Boolean(student);
+        const initials = student ? getInitials(student.full_name) : '';
+        const label = student ? `${student.full_name} (${student.student_code || 'Profile'})` : 'Student Profile';
+
+        if (navSigninBtn) navSigninBtn.hidden = isSignedIn;
+        if (mobileSigninBtn) mobileSigninBtn.hidden = isSignedIn;
+
+        if (navProfileBtn) {
+            navProfileBtn.hidden = !isSignedIn;
+            if (student) navProfileBtn.title = label;
+        }
+        if (navProfileInitials) navProfileInitials.textContent = initials;
+
+        if (mobileProfileBtn) mobileProfileBtn.hidden = !isSignedIn;
+        if (contactSigninBtn) contactSigninBtn.hidden = isSignedIn;
+        if (contactRegisterBtn) contactRegisterBtn.hidden = isSignedIn;
+    }
+
+    async function syncHeaderSession() {
+        if (!navSigninBtn && !navProfileBtn) return;
+        if (!window.SAMS_SESSION?.getToken()) {
+            setHeaderAuthState(null);
+            return;
+        }
+        try {
+            const me = await window.SAMS_SESSION.fetchMe();
+            setHeaderAuthState(me?.student || null);
+        } catch (_) {
+            // Keep Sign In / Register visible if offline or transient error
+        }
+    }
+
+    syncHeaderSession();
+
+    // Standalone /portal/register/ page logic
     const registerForm = document.getElementById('portal-register-form');
+    if (!registerForm) return;
+
     const regName = document.getElementById('reg-full-name');
     const regDob = document.getElementById('reg-dob');
     const regAgeBadge = document.getElementById('reg-age-badge');
@@ -55,46 +77,15 @@ document.addEventListener('DOMContentLoaded', () => {
     const regAlert = document.getElementById('portal-register-alert');
     const regSubmit = document.getElementById('portal-register-submit');
 
-    const DASHBOARD_URL = 'portal/student.html';
-    let isSessionVerified = false;
-
-    function getInitials(fullName) {
-        const parts = String(fullName || '').trim().split(/\s+/).filter(Boolean);
-        if (parts.length === 0) return 'S';
-        if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
-        return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
-    }
-
-    function setHeaderAuthState(student) {
-        isSessionVerified = Boolean(student);
-        const initials = student ? getInitials(student.full_name) : '';
-        const label = student ? `${student.full_name} (${student.student_code || 'Profile'})` : 'Student Profile';
-
-        if (navRegisterBtn) navRegisterBtn.hidden = isSessionVerified;
-        if (mobileRegisterBtn) mobileRegisterBtn.hidden = isSessionVerified;
-
-        if (navProfileBtn) {
-            navProfileBtn.hidden = !isSessionVerified;
-            if (student) navProfileBtn.title = label;
-        }
-        if (navProfileInitials) navProfileInitials.textContent = initials;
-
-        if (mobileProfileBtn) mobileProfileBtn.hidden = !isSessionVerified;
-        if (contactSigninBtn) contactSigninBtn.hidden = isSessionVerified;
-        if (contactRegisterBtn) contactRegisterBtn.hidden = isSessionVerified;
-    }
-
-    async function syncHeaderSession() {
-        if (!window.SAMS_SESSION?.getToken()) {
-            setHeaderAuthState(null);
+    function showAlert(el, message, type = 'error') {
+        if (!el) return;
+        if (!message) {
+            el.textContent = '';
+            el.className = 'portal-alert';
             return;
         }
-        try {
-            const me = await window.SAMS_SESSION.fetchMe();
-            setHeaderAuthState(me?.student || null);
-        } catch (_) {
-            // Keep Register visible if offline/transient error
-        }
+        el.textContent = message;
+        el.className = `portal-alert is-visible portal-alert--${type}`;
     }
 
     function calculateAge(dobStr) {
@@ -109,23 +100,6 @@ document.addEventListener('DOMContentLoaded', () => {
             age -= 1;
         }
         return age >= 0 && age <= 120 ? age : null;
-    }
-
-    function setMaxDobBounds() {
-        const todayIso = new Date().toISOString().split('T')[0];
-        if (signinDob) signinDob.max = todayIso;
-        if (regDob) regDob.max = todayIso;
-    }
-
-    function showAlert(el, message, type = 'error') {
-        if (!el) return;
-        if (!message) {
-            el.textContent = '';
-            el.className = 'portal-alert';
-            return;
-        }
-        el.textContent = message;
-        el.className = `portal-alert is-visible portal-alert--${type}`;
     }
 
     function updateAgeRequirements() {
@@ -155,132 +129,41 @@ document.addEventListener('DOMContentLoaded', () => {
         if (regCollegeName) regCollegeName.required = isCollege;
     }
 
-    function switchView(viewName) {
-        const target = viewName === 'register' ? 'register' : 'signin';
-        Object.entries(views).forEach(([key, el]) => {
-            if (el) el.hidden = key !== target;
-        });
-
-        if (target === 'signin') {
-            headerEyebrow.textContent = 'Student Portal';
-            headerTitle.textContent = 'Sign In';
-            headerSubtitle.textContent = 'Enter your full name and date of birth to view your profile, attendance, and fee status.';
-        } else {
-            headerEyebrow.textContent = 'Student Registration';
-            headerTitle.textContent = 'Register with Skeelers';
-            headerSubtitle.textContent = 'Create your student profile once. Parents can register siblings using the same phone or email.';
-        }
-
-        if (modalBox) modalBox.scrollTop = 0;
+    if (regDob) {
+        regDob.max = new Date().toISOString().split('T')[0];
     }
-
-    async function openPortal(requestedView) {
-        const target = requestedView || 'signin';
-        if (target === 'signin' && window.SAMS_SESSION?.getToken()) {
-            if (isSessionVerified) {
-                window.location.href = DASHBOARD_URL;
-                return;
-            }
-            try {
-                const me = await window.SAMS_SESSION.fetchMe();
-                if (me?.student) {
-                    setHeaderAuthState(me.student);
-                    window.location.href = DASHBOARD_URL;
-                    return;
-                }
-                setHeaderAuthState(null);
-            } catch (_) {
-                // Fall through to Sign In modal if check fails
-            }
-        }
-
-        setMaxDobBounds();
-        updateAgeRequirements();
-        updateOccupationFields();
-        switchView(target);
-        modal.classList.add('is-open');
-        document.body.classList.add('modal-open');
-        closeBtn?.focus();
-    }
-
-    function closePortal() {
-        modal.classList.remove('is-open');
-        document.body.classList.remove('modal-open');
-    }
-
-    // Trigger buttons across navbar & contacts section
-    document.querySelectorAll('[data-portal-open]').forEach(trigger => {
-        trigger.addEventListener('click', (e) => {
-            e.preventDefault();
-            openPortal(trigger.dataset.portalOpen || 'signin');
-        });
-    });
-
-    // Switch view links inside overlay
-    document.querySelectorAll('[data-portal-switch]').forEach(btn => {
-        btn.addEventListener('click', () => {
-            showAlert(signinAlert, '');
-            showAlert(regAlert, '');
-            switchView(btn.dataset.portalSwitch);
-        });
-    });
-
-    closeBtn?.addEventListener('click', closePortal);
-    modal.addEventListener('click', (e) => {
-        if (e.target === modal) closePortal();
-    });
+    updateAgeRequirements();
+    updateOccupationFields();
 
     regDob?.addEventListener('change', updateAgeRequirements);
     regDob?.addEventListener('input', updateAgeRequirements);
     regOccupationStatus?.addEventListener('change', updateOccupationFields);
 
-    // Sign In submission -> store opaque server token & redirect
-    signinForm?.addEventListener('submit', async (e) => {
-        e.preventDefault();
-        showAlert(signinAlert, '');
+    // Mobile drawer toggle for standalone /portal/register/
+    const hamburger = document.getElementById('hamburger');
+    const navLinks = document.getElementById('nav-links');
+    if (hamburger && navLinks) {
+        const navOverlay = document.createElement('div');
+        navOverlay.className = 'nav-overlay';
+        navOverlay.setAttribute('aria-hidden', 'true');
+        document.body.appendChild(navOverlay);
+        const closeMenu = () => {
+            navLinks.classList.remove('open');
+            hamburger.classList.remove('open');
+            navOverlay.classList.remove('visible');
+            document.body.classList.remove('menu-open');
+        };
+        hamburger.addEventListener('click', () => {
+            const isOpen = navLinks.classList.toggle('open');
+            hamburger.classList.toggle('open', Boolean(isOpen));
+            navOverlay.classList.toggle('visible', Boolean(isOpen));
+            document.body.classList.toggle('menu-open', Boolean(isOpen));
+        });
+        navOverlay.addEventListener('click', closeMenu);
+        navLinks.querySelectorAll('a').forEach(a => a.addEventListener('click', closeMenu));
+    }
 
-        const fullName = signinName.value.trim();
-        const dob = signinDob.value;
-        const phone = signinPhoneWrap.hidden ? null : (signinPhone.value.trim() || null);
-
-        if (fullName.length < 2 || !dob) {
-            showAlert(signinAlert, 'Please enter both your full name and date of birth.');
-            return;
-        }
-
-        signinSubmit.disabled = true;
-        signinSubmit.textContent = 'Checking...';
-
-        try {
-            const res = await window.samsRpc('student_portal_lookup', {
-                p_full_name: fullName,
-                p_date_of_birth: dob,
-                p_phone: phone
-            });
-
-            if (res?.status === 'found' && res?.session_token) {
-                window.SAMS_SESSION.setSession(res.session_token, res.expires_at);
-                window.location.href = DASHBOARD_URL;
-            } else if (res?.status === 'needs_phone_disambiguation') {
-                signinPhoneWrap.hidden = false;
-                signinPhone.focus();
-                showAlert(signinAlert, res.message || 'Please also enter your registered phone number.', 'info');
-            } else {
-                showAlert(
-                    signinAlert,
-                    'No student profile matched that name and date of birth. Check spelling or click "Register here" below.'
-                );
-            }
-        } catch (err) {
-            showAlert(signinAlert, err.message || 'Could not look up your profile. Please try again.');
-        } finally {
-            signinSubmit.disabled = false;
-            signinSubmit.textContent = 'Sign In & View Profile';
-        }
-    });
-
-    // Student Registration submission -> store opaque server token & redirect
-    registerForm?.addEventListener('submit', async (e) => {
+    registerForm.addEventListener('submit', async (e) => {
         e.preventDefault();
         showAlert(regAlert, '');
 
@@ -339,14 +222,14 @@ document.addEventListener('DOMContentLoaded', () => {
                 );
                 window.location.href = DASHBOARD_URL;
             } else if (res?.status === 'duplicate') {
-                signinName.value = regName.value.trim();
-                signinDob.value = regDob.value;
-                switchView('signin');
-                showAlert(
-                    signinAlert,
-                    `${res.message} (Student ID: ${res.student_code})`,
-                    'info'
-                );
+                regAlert.textContent = `${res.message} (Student ID: ${res.student_code}) `;
+                const signInLink = document.createElement('a');
+                signInLink.href = DASHBOARD_URL;
+                signInLink.textContent = 'Sign in here';
+                signInLink.style.fontWeight = '700';
+                signInLink.style.textDecoration = 'underline';
+                regAlert.appendChild(signInLink);
+                regAlert.className = 'portal-alert is-visible portal-alert--info';
             } else {
                 showAlert(regAlert, 'Unexpected response from server. Please try again.');
             }
@@ -357,7 +240,4 @@ document.addEventListener('DOMContentLoaded', () => {
             regSubmit.textContent = 'Complete Registration';
         }
     });
-
-    // Verify existing session token with Supabase to toggle header profile icon
-    syncHeaderSession();
 });

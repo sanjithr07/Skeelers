@@ -2348,6 +2348,19 @@ document.addEventListener('DOMContentLoaded', () => {
     document.getElementById('btn-add-location')?.addEventListener('click', () => openLocationModal());
     document.getElementById('btn-add-class')?.addEventListener('click', () => openClassModal());
     document.getElementById('btn-add-student')?.addEventListener('click', () => openStudentModal());
+    document.getElementById('btn-copy-reg-link')?.addEventListener('click', async () => {
+        const regUrl = `${window.location.origin}/portal/register/`;
+        try {
+            if (navigator.clipboard?.writeText) {
+                await navigator.clipboard.writeText(regUrl);
+                showToast(`Copied: ${regUrl}`);
+                return;
+            }
+        } catch (_) {
+            // Fall through to prompt fallback if clipboard API is restricted
+        }
+        window.prompt('Share this student registration link:', regUrl);
+    });
     document.getElementById('btn-add-session')?.addEventListener('click', () => openNewSessionModal());
     document.getElementById('btn-export-csv')?.addEventListener('click', exportAttendanceCsv);
 
