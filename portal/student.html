@@ -26,7 +26,7 @@
                     <button type="button" class="nav-link portal-menu-btn" data-action="refresh" hidden>
                         Refresh Stats
                     </button>
-                    <a href="/portal/register/" class="nav-link" data-auth-only hidden>+ Add Student</a>
+                    <a href="/portal/register/" class="nav-link" data-add-student-nav hidden>+ Add Student</a>
                     <button type="button" class="nav-link portal-menu-btn" data-action="change-password" hidden>
                         Change Password
                     </button>
@@ -40,7 +40,7 @@
                 <button type="button" class="nav-link portal-menu-btn desktop-only" data-action="refresh" hidden>
                     Refresh Stats
                 </button>
-                <a href="/portal/register/" class="nav-link desktop-only" data-auth-only hidden>+ Add Student</a>
+                <a href="/portal/register/" class="nav-link desktop-only" data-add-student-nav hidden>+ Add Student</a>
                 <button type="button" class="nav-link portal-menu-btn desktop-only" data-action="change-password" hidden>
                     Change Password
                 </button>
@@ -183,6 +183,37 @@
                 </form>
             </section>
 
+            <!-- VIEW 3B: Confirm Account Holder DOB (for legacy accounts without DOB) -->
+            <section id="dashboard-dob-card" class="portal-page-card" hidden>
+                <div class="portal-header">
+                    <span class="portal-eyebrow">Complete Setup</span>
+                    <h1 class="portal-page-heading">Confirm Your Date of Birth</h1>
+                    <p class="portal-subtitle">
+                        Enter the account holder's date of birth once to unlock student registration options.
+                    </p>
+                </div>
+
+                <form id="dashboard-dob-form" class="portal-form" novalidate>
+                    <div id="dashboard-dob-alert" class="portal-alert" role="alert"></div>
+
+                    <div class="portal-field">
+                        <label for="dash-holder-dob">
+                            <span>Your Date of Birth (Account Holder) <span class="portal-req">*</span></span>
+                            <span class="portal-age-pill" id="dash-holder-age-badge">Age: —</span>
+                        </label>
+                        <input type="date" id="dash-holder-dob" required>
+                        <p class="portal-hint">Parents registering a child: enter <strong>your own</strong> date of birth here (not your child's).</p>
+                        <div id="dash-holder-dob-notice" class="portal-alert portal-alert--info" role="status">
+                            Under-18 accounts can only register their own student profile.
+                        </div>
+                    </div>
+
+                    <button type="submit" id="dashboard-dob-submit" class="btn-primary portal-submit-btn">
+                        Continue to Profile
+                    </button>
+                </form>
+            </section>
+
             <!-- VIEW 4: Signed-in Student Profile & Dashboard -->
             <section id="dashboard-profile-card" class="portal-page-card" hidden>
                 <div class="portal-family-bar">
@@ -190,9 +221,7 @@
                         <span class="portal-family-bar-label">Signed in as</span>
                         <strong id="dash-family-email">—</strong>
                     </div>
-                    <div class="portal-family-bar-actions">
-                        <a href="/portal/register/" class="btn-outline portal-nav-btn">+ Add Student</a>
-                    </div>
+                    <div class="portal-family-bar-actions" id="dash-account-actions"></div>
                 </div>
 
                 <!-- Sibling selector tabs (visible when 2+ students) -->
@@ -228,6 +257,7 @@
                                 <span class="portal-age-pill" id="edit-age-badge">Age: —</span>
                             </label>
                             <input type="date" id="edit-dob" required>
+                            <p class="portal-hint" id="edit-dob-lock-hint" hidden>Account holder date of birth cannot be changed here. Contact Skeelers Admin for corrections.</p>
                         </div>
                     </div>
 

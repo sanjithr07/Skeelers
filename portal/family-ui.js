@@ -157,9 +157,23 @@ window.SAMS_FAMILY_UI = (() => {
         updateAgeRequirements();
         updateOccupationFields();
 
+        function setDobLocked(locked, lockedValue = null) {
+            if (!el.dob) return;
+            if (lockedValue !== null) {
+                el.dob.value = lockedValue || '';
+            }
+            el.dob.disabled = Boolean(locked);
+            el.dob.readOnly = Boolean(locked);
+            updateAgeRequirements();
+        }
+
         function populate(student = {}) {
             if (el.fullName) el.fullName.value = student.full_name || '';
-            if (el.dob) el.dob.value = student.date_of_birth || '';
+            if (el.dob) {
+                el.dob.value = student.date_of_birth || '';
+                el.dob.disabled = Boolean(student.dob_locked);
+                el.dob.readOnly = Boolean(student.dob_locked);
+            }
             if (el.phone) el.phone.value = student.phone || '';
             if (el.guardianName) el.guardianName.value = student.guardian_name || '';
             if (el.guardianPhone) el.guardianPhone.value = student.guardian_phone || '';
@@ -236,6 +250,7 @@ window.SAMS_FAMILY_UI = (() => {
         return {
             elements: el,
             populate,
+            setDobLocked,
             validateAndBuildPayload,
             refreshUi: () => {
                 updateAgeRequirements();

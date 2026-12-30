@@ -71,6 +71,18 @@
                         <p class="portal-hint">We send email verification and password reset links to this address.</p>
                     </div>
 
+                    <div class="portal-field">
+                        <label for="signup-dob">
+                            <span>Your Date of Birth (Account Holder) <span class="portal-req">*</span></span>
+                            <span class="portal-age-pill" id="signup-age-badge">Age: —</span>
+                        </label>
+                        <input type="date" id="signup-dob" name="holder_dob" autocomplete="bday" required>
+                        <p class="portal-hint">Parents registering a child: enter <strong>your own</strong> date of birth here (not your child's).</p>
+                        <div id="signup-dob-notice" class="portal-alert portal-alert--info" role="status">
+                            Under-18 accounts can only register their own student profile. If you are a parent or guardian registering a child, enter the parent's date of birth above.
+                        </div>
+                    </div>
+
                     <div class="portal-grid-2">
                         <div class="portal-field">
                             <label for="signup-password">Password <span class="portal-req">*</span></label>
@@ -137,7 +149,23 @@
                     <p class="portal-subtitle" id="reg-student-subtitle">
                         Complete the student's details below. You can add more students anytime from your profile.
                     </p>
-                    <div id="reg-existing-siblings" class="portal-existing-siblings" hidden></div>
+                    <div id="reg-existing-profiles" class="portal-existing-siblings" hidden></div>
+                </div>
+
+                <div id="reg-mode-picker" class="portal-mode-picker" role="tablist" aria-label="Registration type" hidden>
+                    <button type="button" id="btn-mode-self" class="portal-sibling-tab" data-reg-mode="self" role="tab">
+                        Register Myself
+                    </button>
+                    <button type="button" id="btn-mode-child" class="portal-sibling-tab" data-reg-mode="child" role="tab">
+                        Register My Child
+                    </button>
+                </div>
+
+                <div id="reg-limit-notice" class="portal-empty-card" hidden>
+                    <p class="portal-subtitle">
+                        Under-18 accounts can only register their own student profile, and your profile is already registered.
+                    </p>
+                    <a href="/portal/student.html" class="btn-primary portal-nav-btn">Back to profile</a>
                 </div>
 
                 <form id="portal-register-form" class="portal-form" novalidate>
@@ -156,6 +184,7 @@
                                 <span class="portal-age-pill" id="reg-age-badge">Age: —</span>
                             </label>
                             <input type="date" id="reg-dob" name="date_of_birth" autocomplete="bday" required>
+                            <p class="portal-hint" id="reg-dob-lock-hint" hidden>Using your account holder date of birth.</p>
                         </div>
                     </div>
 

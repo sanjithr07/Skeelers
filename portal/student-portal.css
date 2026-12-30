@@ -922,7 +922,37 @@
     padding-top: 0.5rem;
 }
 
+.portal-field input:disabled {
+    opacity: 0.78;
+    cursor: not-allowed;
+    background: rgba(0, 53, 82, 0.04);
+}
+
+.portal-mode-picker {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.55rem;
+    margin-bottom: 1.25rem;
+}
+
+.portal-empty-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.65rem;
+}
+
 @media (max-width: 640px) {
+    .portal-empty-actions {
+        width: 100%;
+        flex-direction: column;
+    }
+
+    .portal-empty-actions .btn-primary,
+    .portal-empty-actions .btn-outline {
+        width: 100%;
+        justify-content: center;
+    }
+
     .portal-verify-actions {
         flex-direction: column;
     }

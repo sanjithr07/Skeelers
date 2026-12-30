@@ -208,6 +208,10 @@
     grid-template-columns: minmax(220px, 2fr) repeat(2, minmax(150px, 1fr));
 }
 
+.admin-filters--2col {
+    grid-template-columns: minmax(220px, 2fr) minmax(180px, 1fr);
+}
+
 .admin-filters--attendance {
     grid-template-columns: repeat(6, minmax(0, 1fr));
 }
@@ -515,6 +519,86 @@
     color: var(--text-muted);
 }
 
+.admin-account-meta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.35rem 0.45rem;
+    margin-top: 0.25rem;
+}
+
+.admin-account-meta .admin-subtext {
+    display: inline;
+}
+
+.admin-modal-section {
+    background: var(--bg);
+    border: 1.5px solid var(--border);
+    border-radius: var(--radius);
+    padding: 0.85rem 0.95rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.65rem;
+}
+
+.admin-modal-section-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+}
+
+.admin-modal-section-title {
+    font-size: 0.74rem;
+    font-weight: 700;
+    letter-spacing: 0.09em;
+    text-transform: uppercase;
+    color: var(--text-muted);
+    margin: 0;
+}
+
+.admin-linked-chip-list {
+    display: flex;
+    flex-direction: column;
+    gap: 0.4rem;
+}
+
+.admin-linked-chip-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    padding: 0.45rem 0.65rem;
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    background: var(--bg-alt);
+    font-size: 0.82rem;
+}
+
+.admin-radio-option {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.55rem;
+    padding: 0.6rem 0.75rem;
+    border: 1.5px solid var(--border);
+    border-radius: var(--radius);
+    background: var(--bg-alt);
+    cursor: pointer;
+    font-size: 0.84rem;
+}
+
+.admin-radio-option input[type="radio"] {
+    margin-top: 0.2rem;
+    flex-shrink: 0;
+}
+
+.admin-modal-actions--split {
+    justify-content: space-between;
+    flex-wrap: wrap;
+}
+
 .admin-modal-actions {
     display: flex;
     justify-content: flex-end;
@@ -623,6 +707,7 @@
 
     .admin-filters,
     .admin-filters--3col,
+    .admin-filters--2col,
     .admin-filters--attendance,
     .admin-inline-form,
     .admin-location-card {
