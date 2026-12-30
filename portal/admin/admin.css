@@ -216,6 +216,9 @@
     display: flex;
     flex-direction: column;
     gap: 0.25rem;
+    min-width: 0;
+    max-width: 100%;
+    overflow: hidden;
 }
 
 .admin-filter-field label {
@@ -228,8 +231,11 @@
 
 .admin-input,
 .admin-select {
+    display: block;
     width: 100%;
+    max-width: 100%;
     min-width: 0;
+    box-sizing: border-box;
     font-family: 'Inter', sans-serif;
     font-size: 0.9rem;
     color: var(--text-primary);
@@ -238,6 +244,13 @@
     border-radius: var(--radius);
     padding: 0.55rem 0.75rem;
     min-height: 40px;
+}
+
+.admin-input[type="date"],
+.admin-input[type="month"] {
+    -webkit-appearance: none;
+    appearance: none;
+    line-height: normal;
 }
 
 .admin-input:focus,
@@ -622,7 +635,9 @@
 
     .admin-inline-actions .admin-select,
     .admin-inline-actions .admin-input {
-        flex: 1 1 160px;
+        flex: 1 1 100%;
+        width: 100%;
+        max-width: 100%;
         min-width: 0;
     }
 }

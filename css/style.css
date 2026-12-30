@@ -1376,6 +1376,7 @@ p {
 .disc-preview-img {
     overflow: hidden;
     aspect-ratio: 4/3;
+    background: rgba(0, 53, 82, 0.06);
 }
 
 .disc-preview-img img {
@@ -1477,6 +1478,7 @@ p {
 .news-img-wrap {
     position: relative;
     overflow: hidden;
+    background: rgba(0, 53, 82, 0.06);
 }
 
 .news-img-wrap img {
@@ -1600,6 +1602,7 @@ p {
     overflow: hidden;
     display: block;
     position: relative;
+    background: rgba(0, 53, 82, 0.07);
     transition: transform 0.3s ease, box-shadow 0.3s ease;
 }
 
@@ -3443,4 +3446,40 @@ a.contact-row:hover {
     display: flex;
     align-items: center;
     justify-content: center;
+}
+
+@keyframes siteSkeletonShimmer {
+    0% { background-position: -500px 0; }
+    100% { background-position: 500px 0; }
+}
+
+.skeleton-block {
+    background: linear-gradient(90deg, rgba(0, 53, 82, 0.06) 25%, rgba(0, 53, 82, 0.13) 50%, rgba(0, 53, 82, 0.06) 75%);
+    background-size: 500px 100%;
+    animation: siteSkeletonShimmer 1.4s infinite linear;
+}
+
+.skeleton-news-img {
+    width: 100%;
+    aspect-ratio: 16/7;
+}
+
+.skeleton-line--sm {
+    width: 28%;
+    height: 12px;
+    border-radius: 6px;
+    margin-bottom: 0.75rem;
+}
+
+.skeleton-line--lg {
+    width: 72%;
+    height: 22px;
+    border-radius: 6px;
+    margin-bottom: 0.65rem;
+}
+
+.skeleton-line--md {
+    width: 90%;
+    height: 14px;
+    border-radius: 6px;
 }

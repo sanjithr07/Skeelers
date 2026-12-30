@@ -404,7 +404,7 @@
                         <button class="close-modal-btn" aria-label="Close">&times;</button>
                         <div class="modal-coach-header">
                             <div class="modal-coach-thumb">
-                                <img src="images/coach.jpg" alt="Jamal KT">
+                                <img src="images/coach.jpg" alt="Jamal KT" loading="lazy" decoding="async">
                             </div>
                             <div class="modal-coach-header-text">
                                 <span class="coach-eyebrow">Senior Roller Skating Coach</span>
@@ -549,8 +549,14 @@
                 <div class="sub-block-label reveal">Latest News</div>
                 <div class="carousel-wrapper reveal">
                     <div class="carousel-track" id="news-carousel-track">
-
-                        <!-- News items will be dynamically injected here by main.js -->
+                        <div class="news-slide news-card news-skeleton-card" aria-hidden="true">
+                            <div class="skeleton-block skeleton-news-img"></div>
+                            <div class="news-body">
+                                <div class="skeleton-block skeleton-line--sm"></div>
+                                <div class="skeleton-block skeleton-line--lg"></div>
+                                <div class="skeleton-block skeleton-line--md"></div>
+                            </div>
+                        </div>
                     </div>
                     <div class="carousel-controls">
                         <button class="carousel-btn" id="news-prev" aria-label="Previous"><svg
@@ -572,7 +578,11 @@
                 <!-- Gallery — preview strip linking to full gallery page -->
                 <div class="sub-block-label reveal" style="margin-top: 5rem;">Gallery</div>
                 <div class="gallery-strip reveal" id="home-gallery-strip">
-                    <!-- Dynamically populated from gallery.json -->
+                    <div class="gallery-strip-item skeleton-block" aria-hidden="true"></div>
+                    <div class="gallery-strip-item skeleton-block" aria-hidden="true"></div>
+                    <div class="gallery-strip-item skeleton-block" aria-hidden="true"></div>
+                    <div class="gallery-strip-item skeleton-block" aria-hidden="true"></div>
+                    <div class="gallery-strip-item skeleton-block" aria-hidden="true"></div>
                 </div>
                 <div class="gallery-cta reveal">
                     <a href="gallery.html" class="btn-outline">View Full Gallery <svg xmlns="http://www.w3.org/2000/svg"
@@ -883,7 +893,7 @@
             <!-- Hero Cover -->
             <div class="modal-rich-hero">
                 <div class="modal-drag-handle" aria-hidden="true"></div>
-                <img src="images/Latest_news/kottayam2026/cover.jpeg" alt="Kottayam District Roller Skating Championship 2026" loading="eager" decoding="async">
+                <img src="images/Latest_news/kottayam2026/cover.jpeg" alt="Kottayam District Roller Skating Championship 2026" loading="lazy" decoding="async">
             </div>
 
             <!-- Title block below photo -->
@@ -1354,7 +1364,7 @@
                 const isLast = i === pick.length - 1;
                 return `
                     <a href="gallery.html" class="gallery-strip-item${isLast ? ' gallery-strip-more' : ''}">
-                        <img src="${img.src}" alt="${img.alt}" loading="lazy"
+                        <img src="${img.src}" alt="${img.alt}" loading="lazy" decoding="async"
                             onerror="this.src='https://placehold.co/400x400/003552/F1EBE4?text=Gallery'">
                         ${isLast ? '<div class="gallery-strip-overlay">View All Photos <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-circle-chevron-right preview-icon"><circle cx="12" cy="12" r="10"/><path d="m10 8 4 4-4 4"/></svg></div>' : ''}
                     </a>`;

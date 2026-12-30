@@ -1,4 +1,4 @@
-﻿<!DOCTYPE html>
+<!DOCTYPE html>
 <html lang="en">
 
 <head>
@@ -89,7 +89,9 @@
             position: relative;
             aspect-ratio: 4 / 3;
             overflow: hidden;
-            background: #0a1a24;
+            background: linear-gradient(90deg, #0a1a24 25%, #163040 50%, #0a1a24 75%);
+            background-size: 600px 100%;
+            animation: shimmer 1.6s infinite linear;
         }
 
         .album-cover-wrap img {
@@ -298,6 +300,7 @@
         .img-slot {
             display: block;
             width: 100%;
+            min-height: 200px;
             margin: 0 0 1rem;
             border-radius: 12px;
             break-inside: avoid;
@@ -306,6 +309,10 @@
             background: #0d1f2b;
             cursor: pointer;
             transition: transform 0.25s ease, box-shadow 0.25s ease;
+        }
+
+        .img-slot.is-loaded {
+            min-height: 0;
         }
 
         .img-slot:hover {
@@ -690,7 +697,7 @@
             lbCurrent = idx;
             // Use data-src (the real URL) because img.src may still be empty if not yet loaded
             const img = gridImgs[idx];
-            lbImg.src = img.src && img.naturalWidth > 0 ? img.src : (img.dataset.src || img.src);
+            lbImg.src = (img.getAttribute('src') && img.naturalWidth > 0) ? img.src : (img.dataset.src || '');
             lb.classList.add('open');
             document.body.style.overflow = 'hidden';
             updateLbCounter();
@@ -703,7 +710,7 @@
             if (gridImgs.length === 0) return;
             lbCurrent = (lbCurrent + dir + gridImgs.length) % gridImgs.length;
             const img = gridImgs[lbCurrent];
-            lbImg.src = img.src && img.naturalWidth > 0 ? img.src : (img.dataset.src || img.src);
+            lbImg.src = (img.getAttribute('src') && img.naturalWidth > 0) ? img.src : (img.dataset.src || '');
             updateLbCounter();
         };
         const updateLbCounter = () => {
@@ -754,7 +761,7 @@
             albumGrid.innerHTML = list.map(album => `
                 <button type="button" class="album-card" data-id="${album.id}">
                     <div class="album-cover-wrap">
-                        <img src="${album.cover}" alt="${album.title}" loading="lazy"
+                        <img src="${album.cover}" alt="${album.title}" loading="lazy" decoding="async"
                             onerror="this.src='https://placehold.co/800x600/003552/F1EBE4?text=${encodeURIComponent(album.title)}'">
                         <span class="album-photo-count">${album.images.length} photos</span>
                     </div>
@@ -801,6 +808,7 @@
                         img.src = img.dataset.src;
 
                         const onLoad = () => {
+                            s.classList.add('is-loaded');
                             img.classList.add('loaded');
                             shimmer && shimmer.classList.add('hidden');
                         };
@@ -840,7 +848,7 @@
             galleryGrid.innerHTML = shuffled.map((src, i) => `
                 <div class="img-slot" data-index="${i}">
                     <div class="img-slot-shimmer"></div>
-                    <img data-src="${src}" src="" alt="${album.title} photo">
+                    <img data-src="${src}" alt="${album.title} photo" decoding="async">
                 </div>
             `).join('');
 

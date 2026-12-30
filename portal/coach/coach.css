@@ -548,6 +548,9 @@
     flex-direction: column;
     gap: 0.25rem;
     flex: 1 1 170px;
+    min-width: 0;
+    max-width: 100%;
+    overflow: hidden;
 }
 
 .coach-date-label {
@@ -559,7 +562,14 @@
 }
 
 .coach-date-input {
+    display: block;
     width: 100%;
+    max-width: 100%;
+    min-width: 0;
+    box-sizing: border-box;
+    -webkit-appearance: none;
+    appearance: none;
+    line-height: normal;
     font-family: 'Inter', sans-serif;
     font-size: 0.95rem;
     font-weight: 600;
@@ -732,6 +742,10 @@
 @media (max-width: 480px) {
     .coach-stats-kpis {
         grid-template-columns: 1fr;
+    }
+
+    .coach-date-picker-wrap {
+        flex: 1 1 100%;
     }
 }
 

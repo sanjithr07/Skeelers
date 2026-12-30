@@ -38,6 +38,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const identityBadge = document.getElementById('admin-identity-badge');
     const pageTitle = document.getElementById('admin-page-title');
     const refreshAllBtn = document.getElementById('admin-refresh-all-btn');
+    const bootLoader = document.getElementById('admin-boot-loader');
 
     const toastEl = document.getElementById('admin-toast');
     const modal = document.getElementById('admin-modal');
@@ -200,6 +201,7 @@ document.addEventListener('DOMContentLoaded', () => {
     });
 
     function setAuthenticatedUi(isAuthed) {
+        if (bootLoader) bootLoader.hidden = true;
         if (loginSection) loginSection.hidden = isAuthed;
         if (appSection) appSection.hidden = !isAuthed;
         if (desktopTabsWrap) desktopTabsWrap.hidden = !isAuthed;
