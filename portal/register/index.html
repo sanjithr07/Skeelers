@@ -6,7 +6,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Student Registration — Skeelers Roller Skating Club</title>
     <meta name="description"
-        content="Register a student with Skeelers Roller Skating Club, Kottayam. Create your profile once to track attendance and monthly fees.">
+        content="Create your Skeelers account and register one or more students in Kottayam to track attendance and monthly fees.">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link
@@ -23,12 +23,16 @@
 
             <nav class="nav-links" id="nav-links">
                 <div class="mobile-nav-body">
-                    <a href="/portal/student.html" class="nav-link">Sign In</a>
+                    <a href="/portal/student.html" class="nav-link" data-nav-portal-link>Sign In</a>
                     <a href="/index.html" class="nav-link">Back to Website</a>
                 </div>
+                <div class="mobile-nav-footer">
+                    <button type="button" class="btn-nav" data-reg-signout hidden>Sign Out</button>
+                </div>
 
-                <a href="/portal/student.html" class="nav-link desktop-only">Sign In</a>
-                <a href="/index.html" class="btn-nav desktop-only">Back to Website</a>
+                <a href="/portal/student.html" class="nav-link desktop-only" data-nav-portal-link>Sign In</a>
+                <a href="/index.html" class="nav-link desktop-only">Back to Website</a>
+                <button type="button" class="btn-nav desktop-only" data-reg-signout hidden>Sign Out</button>
             </nav>
 
             <button type="button" class="hamburger" id="hamburger" aria-label="Toggle navigation">
@@ -39,13 +43,111 @@
 
     <main class="portal-page-main">
         <div class="container portal-page-container">
-            <section class="portal-page-card">
+            <!-- Boot Skeleton Loader -->
+            <section id="reg-boot-loader" class="portal-boot-loader" aria-busy="true" aria-label="Loading Registration">
+                <div class="portal-skeleton-line portal-skeleton-line--eyebrow"></div>
+                <div class="portal-skeleton-line portal-skeleton-line--title"></div>
+                <div class="portal-skeleton-card"></div>
+                <div class="portal-skeleton-card"></div>
+            </section>
+
+            <!-- STEP 1: Create Account (Email + Password) -->
+            <section id="reg-account-card" class="portal-page-card" hidden>
                 <div class="portal-header">
-                    <span class="portal-eyebrow">Student Registration</span>
-                    <h1 class="portal-page-heading">Register with Skeelers</h1>
+                    <span class="portal-eyebrow">Step 1 of 2 · Account</span>
+                    <h1 class="portal-page-heading">Create Account</h1>
                     <p class="portal-subtitle">
-                        Create your student profile once. Parents can register siblings using the same phone or email.
+                        Create your account with email and password. Parents can register multiple siblings under one login and reset passwords anytime.
                     </p>
+                </div>
+
+                <form id="reg-signup-form" class="portal-form" novalidate>
+                    <div id="reg-signup-alert" class="portal-alert" role="alert"></div>
+
+                    <div class="portal-field">
+                        <label for="signup-email">Email Address <span class="portal-req">*</span></label>
+                        <input type="email" id="signup-email" name="email" autocomplete="email"
+                            placeholder="name@example.com" required>
+                        <p class="portal-hint">We send email verification and password reset links to this address.</p>
+                    </div>
+
+                    <div class="portal-grid-2">
+                        <div class="portal-field">
+                            <label for="signup-password">Password <span class="portal-req">*</span></label>
+                            <div class="portal-pw-wrap">
+                                <input type="password" id="signup-password" name="password" autocomplete="new-password"
+                                    minlength="8" placeholder="At least 8 characters" required>
+                                <button type="button" class="portal-pw-toggle" data-toggle-password="signup-password"
+                                    aria-label="Show password">Show</button>
+                            </div>
+                        </div>
+
+                        <div class="portal-field">
+                            <label for="signup-password-confirm">Confirm Password <span class="portal-req">*</span></label>
+                            <div class="portal-pw-wrap">
+                                <input type="password" id="signup-password-confirm" autocomplete="new-password"
+                                    minlength="8" placeholder="Re-enter password" required>
+                                <button type="button" class="portal-pw-toggle" data-toggle-password="signup-password-confirm"
+                                    aria-label="Show password">Show</button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <button type="submit" id="reg-signup-submit" class="btn-primary portal-submit-btn">
+                        Create Account &amp; Continue
+                    </button>
+                </form>
+
+                <div class="portal-switch">
+                    Already have an account?
+                    <a href="/portal/student.html">Sign in here</a>
+                </div>
+            </section>
+
+            <!-- STEP 1B: Email Verification Pending -->
+            <section id="reg-verify-card" class="portal-page-card" hidden>
+                <div class="portal-header">
+                    <span class="portal-eyebrow">Check Your Inbox</span>
+                    <h1 class="portal-page-heading">Verify Your Email</h1>
+                    <p class="portal-subtitle">
+                        We sent a confirmation link to <strong id="verify-email-label">your email</strong>. Click that link to activate your account and continue to student details.
+                    </p>
+                </div>
+
+                <div id="reg-verify-alert" class="portal-alert is-visible portal-alert--info" role="status">
+                    If you don't see the email within a minute, check your Spam / Promotions folder for an email from Skeelers Roller Skating Club.
+                </div>
+
+                <div class="portal-verify-actions">
+                    <button type="button" id="btn-resend-verify" class="btn-primary portal-submit-btn">
+                        Resend Verification Email
+                    </button>
+                    <button type="button" id="btn-change-signup-email" class="btn-outline portal-nav-btn">
+                        Use Another Email
+                    </button>
+                    <a href="/portal/student.html" class="btn-outline portal-nav-btn">Go to Sign In</a>
+                </div>
+            </section>
+
+            <!-- STEP 2: Add Student / Sibling Profile -->
+            <section id="reg-student-card" class="portal-page-card" hidden>
+                <div class="portal-family-bar">
+                    <div>
+                        <span class="portal-family-bar-label">Signed in as</span>
+                        <strong id="reg-family-email">—</strong>
+                    </div>
+                    <div class="portal-family-bar-actions">
+                        <a href="/portal/student.html" class="btn-outline portal-nav-btn">My Portal</a>
+                    </div>
+                </div>
+
+                <div class="portal-header">
+                    <span class="portal-eyebrow" id="reg-student-eyebrow">Step 2 of 2 · Student Details</span>
+                    <h1 class="portal-page-heading" id="reg-student-heading">Register Student</h1>
+                    <p class="portal-subtitle" id="reg-student-subtitle">
+                        Complete the student's details below. You can add additional students or siblings anytime from your portal.
+                    </p>
+                    <div id="reg-existing-siblings" class="portal-existing-siblings" hidden></div>
                 </div>
 
                 <form id="portal-register-form" class="portal-form" novalidate>
@@ -78,9 +180,9 @@
                         </div>
 
                         <div class="portal-field">
-                            <label for="reg-email">Email Address</label>
+                            <label for="reg-email">Contact Email</label>
                             <input type="email" id="reg-email" name="email" autocomplete="email"
-                                placeholder="student or parent email">
+                                placeholder="Defaults to account email">
                         </div>
                     </div>
 
@@ -166,19 +268,20 @@
                     </div>
 
                     <button type="submit" id="portal-register-submit" class="btn-primary portal-submit-btn">
-                        Complete Registration
+                        Complete Student Registration
                     </button>
                 </form>
 
                 <div class="portal-switch">
-                    Already registered?
-                    <a href="/portal/student.html">Sign in here</a>
+                    Done adding students?
+                    <a href="/portal/student.html">Open Student Portal</a>
                 </div>
             </section>
         </div>
     </main>
 
     <script src="/portal/supabase-config.js"></script>
+    <script src="/portal/family-ui.js"></script>
     <script src="/portal/student-portal.js"></script>
 </body>
 

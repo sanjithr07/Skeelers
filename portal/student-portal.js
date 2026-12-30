@@ -1,7 +1,11 @@
 document.addEventListener('DOMContentLoaded', () => {
     const DASHBOARD_URL = '/portal/student.html';
+    const REGISTER_URL = '/portal/register/';
+    const FAMILY_AUTH = window.SAMS_FAMILY_AUTH;
 
-    // Navbar & contact auth state elements (index.html)
+    const cb = FAMILY_AUTH ? FAMILY_AUTH.consumeCallbackFromUrl() : { handled: false };
+
+    // Index page elements
     const navSigninBtn = document.getElementById('nav-register-btn');
     const navProfileBtn = document.getElementById('nav-profile-btn');
     const navProfileInitials = document.getElementById('nav-profile-initials');
@@ -10,24 +14,61 @@ document.addEventListener('DOMContentLoaded', () => {
     const contactSigninBtn = document.getElementById('btn-portal-signin');
     const contactRegisterBtn = document.getElementById('btn-portal-register');
 
-    function getInitials(fullName) {
-        const parts = String(fullName || '').trim().split(/\s+/).filter(Boolean);
-        if (parts.length === 0) return 'S';
+    const isRegisterPage = Boolean(document.getElementById('reg-account-card'));
+
+    // Handle auth email redirects that land on index.html (Site URL fallback, e.g. dashboard password reset)
+    if (!isRegisterPage && cb.handled) {
+        if (cb.error) {
+            FAMILY_AUTH.setPendingNotice(cb.error, 'error');
+            window.location.replace(DASHBOARD_URL);
+            return;
+        }
+        if (cb.isRecovery) {
+            window.location.replace(`${DASHBOARD_URL}?mode=reset`);
+            return;
+        }
+        if (cb.type === 'signup') {
+            FAMILY_AUTH.setPendingNotice('Email verified! Complete your student registration below.', 'success');
+            window.location.replace(REGISTER_URL);
+            return;
+        }
+        window.location.replace(DASHBOARD_URL);
+        return;
+    }
+
+    function getInitials(labelSource) {
+        const clean = String(labelSource || '').trim();
+        if (!clean) return 'S';
+        if (clean.includes('@')) {
+            const prefix = clean.split('@')[0];
+            return (prefix.slice(0, 2) || 'S').toUpperCase();
+        }
+        const parts = clean.split(/\s+/).filter(Boolean);
         if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
         return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
     }
 
-    function setHeaderAuthState(student) {
-        const isSignedIn = Boolean(student);
-        const initials = student ? getInitials(student.full_name) : '';
-        const label = student ? `${student.full_name} (${student.student_code || 'Profile'})` : 'Student Profile';
+    function setHeaderAuthState(user, dashboard) {
+        const isSignedIn = Boolean(user);
+        const children = Array.isArray(dashboard?.children) ? dashboard.children : [];
+        const firstChildName = children[0]?.student?.full_name || '';
+        const initials = isSignedIn ? getInitials(firstChildName || user.email) : '';
+
+        let label = 'Student Profile';
+        if (children.length === 1) {
+            label = `${firstChildName} (${children[0].student.student_code || 'Profile'})`;
+        } else if (children.length > 1) {
+            label = `${user.email} (${children.length} students)`;
+        } else if (user?.email) {
+            label = `${user.email} (Student Portal)`;
+        }
 
         if (navSigninBtn) navSigninBtn.hidden = isSignedIn;
         if (mobileSigninBtn) mobileSigninBtn.hidden = isSignedIn;
 
         if (navProfileBtn) {
             navProfileBtn.hidden = !isSignedIn;
-            if (student) navProfileBtn.title = label;
+            if (isSignedIn) navProfileBtn.title = label;
         }
         if (navProfileInitials) navProfileInitials.textContent = initials;
 
@@ -38,206 +79,367 @@ document.addEventListener('DOMContentLoaded', () => {
 
     async function syncHeaderSession() {
         if (!navSigninBtn && !navProfileBtn) return;
-        if (!window.SAMS_SESSION?.getToken()) {
-            setHeaderAuthState(null);
+        if (!FAMILY_AUTH || !FAMILY_AUTH.hasStoredSession()) {
+            setHeaderAuthState(null, null);
             return;
         }
         try {
-            const me = await window.SAMS_SESSION.fetchMe();
-            setHeaderAuthState(me?.student || null);
+            const user = await FAMILY_AUTH.getCurrentUser();
+            if (!user) {
+                setHeaderAuthState(null, null);
+                return;
+            }
+            const dashboard = await FAMILY_AUTH.rpc('family_portal_dashboard');
+            setHeaderAuthState(user, dashboard);
         } catch (_) {
-            // Keep Sign In / Register visible if offline or transient error
+            // Keep Sign In / Register visible on offline or transient error
         }
     }
 
-    syncHeaderSession();
+    if (!isRegisterPage) {
+        syncHeaderSession();
+        return;
+    }
 
-    // Standalone /portal/register/ page logic
+    // ------------------------------------------------------------------------
+    // STANDALONE /portal/register/ CONTROLLER (2-Step Account -> Student Flow)
+    // ------------------------------------------------------------------------
+    const UI = window.SAMS_FAMILY_UI;
+    const closeMenu = UI.attachMobileDrawer();
+    UI.bindPasswordToggles(document);
+
+    const bootLoader = document.getElementById('reg-boot-loader');
+    const accountCard = document.getElementById('reg-account-card');
+    const verifyCard = document.getElementById('reg-verify-card');
+    const studentCard = document.getElementById('reg-student-card');
+
+    const navPortalLinks = document.querySelectorAll('[data-nav-portal-link]');
+    const signoutBtns = document.querySelectorAll('[data-reg-signout]');
+
+    const signupForm = document.getElementById('reg-signup-form');
+    const signupAlert = document.getElementById('reg-signup-alert');
+    const signupEmail = document.getElementById('signup-email');
+    const signupPassword = document.getElementById('signup-password');
+    const signupPasswordConfirm = document.getElementById('signup-password-confirm');
+    const signupSubmit = document.getElementById('reg-signup-submit');
+
+    const verifyEmailLabel = document.getElementById('verify-email-label');
+    const verifyAlert = document.getElementById('reg-verify-alert');
+    const resendBtn = document.getElementById('btn-resend-verify');
+    const changeEmailBtn = document.getElementById('btn-change-signup-email');
+
+    const regFamilyEmail = document.getElementById('reg-family-email');
+    const regStudentEyebrow = document.getElementById('reg-student-eyebrow');
+    const regStudentHeading = document.getElementById('reg-student-heading');
+    const regStudentSubtitle = document.getElementById('reg-student-subtitle');
+    const regExistingSiblings = document.getElementById('reg-existing-siblings');
+
     const registerForm = document.getElementById('portal-register-form');
-    if (!registerForm) return;
-
-    const regName = document.getElementById('reg-full-name');
-    const regDob = document.getElementById('reg-dob');
-    const regAgeBadge = document.getElementById('reg-age-badge');
-    const regPhone = document.getElementById('reg-phone');
-    const regPhoneReq = document.getElementById('reg-phone-req');
-    const regGuardianName = document.getElementById('reg-guardian-name');
-    const regGuardianNameReq = document.getElementById('reg-guardian-name-req');
-    const regGuardianPhone = document.getElementById('reg-guardian-phone');
-    const regGuardianPhoneReq = document.getElementById('reg-guardian-phone-req');
-    const regAddress = document.getElementById('reg-address');
-    const regEmail = document.getElementById('reg-email');
-    const regBloodGroup = document.getElementById('reg-blood-group');
-    const regOccupationStatus = document.getElementById('reg-occupation-status');
-    const regSchoolFields = document.getElementById('reg-school-fields');
-    const regSchoolName = document.getElementById('reg-school-name');
-    const regSchoolBoard = document.getElementById('reg-school-board');
-    const regCollegeFields = document.getElementById('reg-college-fields');
-    const regCollegeName = document.getElementById('reg-college-name');
     const regAlert = document.getElementById('portal-register-alert');
     const regSubmit = document.getElementById('portal-register-submit');
 
-    function showAlert(el, message, type = 'error') {
-        if (!el) return;
-        if (!message) {
-            el.textContent = '';
-            el.className = 'portal-alert';
-            return;
-        }
-        el.textContent = message;
-        el.className = `portal-alert is-visible portal-alert--${type}`;
-    }
+    const studentFields = UI.createStudentFieldsController({
+        fullName: 'reg-full-name',
+        dob: 'reg-dob',
+        ageBadge: 'reg-age-badge',
+        phone: 'reg-phone',
+        phoneReq: 'reg-phone-req',
+        guardianName: 'reg-guardian-name',
+        guardianNameReq: 'reg-guardian-name-req',
+        guardianPhone: 'reg-guardian-phone',
+        guardianPhoneReq: 'reg-guardian-phone-req',
+        address: 'reg-address',
+        email: 'reg-email',
+        bloodGroup: 'reg-blood-group',
+        occupationStatus: 'reg-occupation-status',
+        schoolFields: 'reg-school-fields',
+        schoolName: 'reg-school-name',
+        schoolBoard: 'reg-school-board',
+        collegeFields: 'reg-college-fields',
+        collegeName: 'reg-college-name'
+    });
 
-    function calculateAge(dobStr) {
-        if (!dobStr) return null;
-        const parts = dobStr.split('-').map(Number);
-        if (parts.length !== 3 || parts.some(Number.isNaN)) return null;
-        const [y, m, d] = parts;
-        const today = new Date();
-        let age = today.getFullYear() - y;
-        const monthDiff = (today.getMonth() + 1) - m;
-        if (monthDiff < 0 || (monthDiff === 0 && today.getDate() < d)) {
-            age -= 1;
-        }
-        return age >= 0 && age <= 120 ? age : null;
-    }
+    let pendingVerifyEmail = '';
+    let resendCooldownTimer = null;
 
-    function updateAgeRequirements() {
-        const age = calculateAge(regDob?.value);
-        if (regAgeBadge) {
-            regAgeBadge.textContent = age === null ? 'Age: —' : `Age: ${age} yrs`;
-        }
-        const isAdult = age !== null && age >= 18;
-        if (regPhone) regPhone.required = isAdult;
-        if (regPhoneReq) regPhoneReq.textContent = isAdult ? '*' : '(optional)';
-        if (regGuardianName) regGuardianName.required = !isAdult;
-        if (regGuardianNameReq) regGuardianNameReq.textContent = isAdult ? '(optional)' : '*';
-        if (regGuardianPhone) regGuardianPhone.required = !isAdult;
-        if (regGuardianPhoneReq) regGuardianPhoneReq.textContent = isAdult ? '(optional)' : '*';
-    }
+    function showCard(view) {
+        if (bootLoader) bootLoader.hidden = view !== 'boot';
+        if (accountCard) accountCard.hidden = view !== 'account';
+        if (verifyCard) verifyCard.hidden = view !== 'verify';
+        if (studentCard) studentCard.hidden = view !== 'student';
 
-    function updateOccupationFields() {
-        const status = regOccupationStatus?.value || '';
-        const isSchool = status === 'School';
-        const isCollege = status === 'College';
-
-        if (regSchoolFields) regSchoolFields.hidden = !isSchool;
-        if (regSchoolName) regSchoolName.required = isSchool;
-        if (regSchoolBoard) regSchoolBoard.required = isSchool;
-
-        if (regCollegeFields) regCollegeFields.hidden = !isCollege;
-        if (regCollegeName) regCollegeName.required = isCollege;
-    }
-
-    if (regDob) {
-        regDob.max = new Date().toISOString().split('T')[0];
-    }
-    updateAgeRequirements();
-    updateOccupationFields();
-
-    regDob?.addEventListener('change', updateAgeRequirements);
-    regDob?.addEventListener('input', updateAgeRequirements);
-    regOccupationStatus?.addEventListener('change', updateOccupationFields);
-
-    // Mobile drawer toggle for standalone /portal/register/
-    const hamburger = document.getElementById('hamburger');
-    const navLinks = document.getElementById('nav-links');
-    if (hamburger && navLinks) {
-        const navOverlay = document.createElement('div');
-        navOverlay.className = 'nav-overlay';
-        navOverlay.setAttribute('aria-hidden', 'true');
-        document.body.appendChild(navOverlay);
-        const closeMenu = () => {
-            navLinks.classList.remove('open');
-            hamburger.classList.remove('open');
-            navOverlay.classList.remove('visible');
-            document.body.classList.remove('menu-open');
-        };
-        hamburger.addEventListener('click', () => {
-            const isOpen = navLinks.classList.toggle('open');
-            hamburger.classList.toggle('open', Boolean(isOpen));
-            navOverlay.classList.toggle('visible', Boolean(isOpen));
-            document.body.classList.toggle('menu-open', Boolean(isOpen));
+        const authed = view === 'student';
+        navPortalLinks.forEach(a => {
+            a.textContent = authed ? 'My Portal' : 'Sign In';
         });
-        navOverlay.addEventListener('click', closeMenu);
-        navLinks.querySelectorAll('a').forEach(a => a.addEventListener('click', closeMenu));
+        signoutBtns.forEach(b => { b.hidden = !authed; });
     }
 
-    registerForm.addEventListener('submit', async (e) => {
+    function startResendCooldown(seconds = 60) {
+        clearInterval(resendCooldownTimer);
+        if (!resendBtn) return;
+        let remaining = seconds;
+        resendBtn.disabled = true;
+        resendBtn.textContent = `Resend Email (${remaining}s)`;
+        resendCooldownTimer = setInterval(() => {
+            remaining -= 1;
+            if (remaining <= 0) {
+                clearInterval(resendCooldownTimer);
+                resendBtn.disabled = false;
+                resendBtn.textContent = 'Resend Verification Email';
+            } else {
+                resendBtn.textContent = `Resend Email (${remaining}s)`;
+            }
+        }, 1000);
+    }
+
+    function showVerificationView(email) {
+        pendingVerifyEmail = email;
+        if (verifyEmailLabel) verifyEmailLabel.textContent = email;
+        showCard('verify');
+    }
+
+    function showStudentStep(user, dashboard) {
+        const children = Array.isArray(dashboard?.children) ? dashboard.children : [];
+        const hasExisting = children.length > 0;
+        const firstChild = hasExisting ? children[0].student : null;
+
+        if (regFamilyEmail) regFamilyEmail.textContent = user.email || dashboard?.account?.email || '';
+        if (regStudentEyebrow) {
+            regStudentEyebrow.textContent = hasExisting ? 'Student Registration · Add Student' : 'Step 2 of 2 · Student Details';
+        }
+        if (regStudentHeading) {
+            regStudentHeading.textContent = hasExisting ? 'Add Another Student / Sibling' : 'Register Student';
+        }
+        if (regStudentSubtitle) {
+            regStudentSubtitle.textContent = hasExisting
+                ? 'Saved contact details are pre-filled below. Update anything specific for this student.'
+                : 'Complete the student details below. You can add additional students or siblings anytime from your portal.';
+        }
+
+        if (regExistingSiblings) {
+            regExistingSiblings.innerHTML = '';
+            if (hasExisting) {
+                const label = document.createElement('span');
+                label.className = 'portal-hint';
+                label.textContent = 'Already on this account: ';
+                regExistingSiblings.appendChild(label);
+                children.forEach(c => {
+                    const chip = document.createElement('span');
+                    chip.className = 'portal-class-chip';
+                    chip.textContent = `${c.student.student_code} · ${c.student.full_name}`;
+                    regExistingSiblings.appendChild(chip);
+                });
+                regExistingSiblings.hidden = false;
+            } else {
+                regExistingSiblings.hidden = true;
+            }
+        }
+
+        // Pre-fill family defaults safely without overwriting user edits
+        const els = studentFields.elements;
+        if (els.email && !els.email.value && user.email) {
+            els.email.value = user.email;
+        }
+        if (firstChild) {
+            if (els.guardianName && !els.guardianName.value && firstChild.guardian_name) {
+                els.guardianName.value = firstChild.guardian_name;
+            }
+            if (els.guardianPhone && !els.guardianPhone.value && (firstChild.guardian_phone || dashboard?.account?.primary_phone)) {
+                els.guardianPhone.value = firstChild.guardian_phone || dashboard.account.primary_phone;
+            }
+            if (els.address && !els.address.value && firstChild.address) {
+                els.address.value = firstChild.address;
+            }
+        } else if (dashboard?.account?.primary_phone && els.guardianPhone && !els.guardianPhone.value) {
+            els.guardianPhone.value = dashboard.account.primary_phone;
+        }
+        studentFields.refreshUi();
+        showCard('student');
+    }
+
+    async function bootRegisterFlow() {
+        const pendingNotice = FAMILY_AUTH.consumePendingNotice();
+
+        if (cb.handled && cb.isRecovery) {
+            window.location.replace(`${DASHBOARD_URL}?mode=reset`);
+            return;
+        }
+
+        if (cb.handled && cb.error) {
+            showCard('account');
+            UI.showAlert(signupAlert, `${cb.error} Please sign up again or sign in on the Student Portal.`, 'error');
+            return;
+        }
+
+        if (FAMILY_AUTH.hasStoredSession()) {
+            try {
+                const user = await FAMILY_AUTH.getCurrentUser();
+                if (user) {
+                    if (FAMILY_AUTH.isRecoveryPending()) {
+                        window.location.replace(`${DASHBOARD_URL}?mode=reset`);
+                        return;
+                    }
+                    const dashboard = await FAMILY_AUTH.rpc('family_portal_dashboard');
+                    showStudentStep(user, dashboard);
+                    if (pendingNotice?.message) {
+                        UI.showAlert(regAlert, pendingNotice.message, pendingNotice.type || 'success');
+                    } else if (cb.handled && cb.type === 'signup') {
+                        UI.showAlert(regAlert, 'Email verified! Now fill in the student details to finish registration.', 'success');
+                    }
+                    return;
+                }
+            } catch (err) {
+                showCard('account');
+                UI.showAlert(signupAlert, err.message || 'Could not load your account. Please sign in or try again.');
+                return;
+            }
+        }
+
+        showCard('account');
+        if (pendingNotice?.message) {
+            UI.showAlert(signupAlert, pendingNotice.message, pendingNotice.type || 'info');
+        }
+    }
+
+    signupForm?.addEventListener('submit', async (e) => {
         e.preventDefault();
-        showAlert(regAlert, '');
+        UI.showAlert(signupAlert, '');
 
-        const age = calculateAge(regDob.value);
-        if (age === null) {
-            showAlert(regAlert, 'Please enter a valid date of birth.');
+        const email = signupEmail.value.trim().toLowerCase();
+        const password = signupPassword.value;
+        const confirmPw = signupPasswordConfirm.value;
+
+        if (!email || !email.includes('@')) {
+            UI.showAlert(signupAlert, 'Please enter a valid email address.');
             return;
         }
-        if (age < 18 && (!regGuardianName.value.trim() || !regGuardianPhone.value.trim())) {
-            showAlert(regAlert, 'Parent/guardian name and phone are required for students under 18.');
+        if (password.length < 8) {
+            UI.showAlert(signupAlert, 'Password must be at least 8 characters long.');
             return;
         }
-        if (age >= 18 && !regPhone.value.trim() && !regGuardianPhone.value.trim()) {
-            showAlert(regAlert, 'Phone number is required for students 18 and above.');
+        if (password !== confirmPw) {
+            UI.showAlert(signupAlert, 'Passwords do not match.');
             return;
         }
 
-        const occupation = regOccupationStatus.value;
-        if (!occupation) {
-            showAlert(regAlert, 'Please select your current status (School, College, Working, or Other).');
-            return;
+        signupSubmit.disabled = true;
+        signupSubmit.textContent = 'Creating Account...';
+
+        try {
+            const redirectUrl = `${window.location.origin}${REGISTER_URL}`;
+            const res = await FAMILY_AUTH.signUp(email, password, redirectUrl);
+
+            if (res.hasSession) {
+                const user = res.user || await FAMILY_AUTH.getCurrentUser();
+                const dashboard = await FAMILY_AUTH.rpc('family_portal_dashboard');
+                showStudentStep(user, dashboard);
+                UI.showAlert(regAlert, 'Account created! Fill in the student details below to finish registration.', 'success');
+            } else if (res.accountExistsHint) {
+                signupAlert.innerHTML = '';
+                signupAlert.appendChild(document.createTextNode('An account with this email already exists. '));
+                const link = document.createElement('a');
+                link.href = DASHBOARD_URL;
+                link.textContent = 'Sign in or reset password here';
+                link.style.fontWeight = '700';
+                link.style.textDecoration = 'underline';
+                signupAlert.appendChild(link);
+                signupAlert.className = 'portal-alert is-visible portal-alert--info';
+            } else {
+                showVerificationView(email);
+                startResendCooldown(45);
+            }
+        } catch (err) {
+            UI.showAlert(signupAlert, err.message || 'Could not create your account. Please try again.');
+        } finally {
+            signupSubmit.disabled = false;
+            signupSubmit.textContent = 'Create Account & Continue';
         }
-        if (occupation === 'School' && (!regSchoolName.value.trim() || !regSchoolBoard.value)) {
-            showAlert(regAlert, 'Please enter both school name and school board.');
-            return;
+    });
+
+    resendBtn?.addEventListener('click', async () => {
+        if (!pendingVerifyEmail) return;
+        UI.showAlert(verifyAlert, '');
+        resendBtn.disabled = true;
+        try {
+            await FAMILY_AUTH.resendSignupConfirmation(pendingVerifyEmail, `${window.location.origin}${REGISTER_URL}`);
+            UI.showAlert(verifyAlert, `Confirmation link re-sent to ${pendingVerifyEmail}. Please check your Inbox and Spam folder.`, 'success');
+            startResendCooldown(60);
+        } catch (err) {
+            UI.showAlert(verifyAlert, err.message || 'Could not resend email right now. Please wait a minute.');
+            resendBtn.disabled = false;
         }
-        if (occupation === 'College' && !regCollegeName.value.trim()) {
-            showAlert(regAlert, 'Please enter your college name.');
+    });
+
+    changeEmailBtn?.addEventListener('click', () => {
+        clearInterval(resendCooldownTimer);
+        if (resendBtn) {
+            resendBtn.disabled = false;
+            resendBtn.textContent = 'Resend Verification Email';
+        }
+        showCard('account');
+        signupEmail?.focus();
+    });
+
+    signoutBtns.forEach(btn => {
+        btn.addEventListener('click', async () => {
+            closeMenu();
+            await FAMILY_AUTH.signOut();
+            UI.showAlert(signupAlert, '');
+            UI.showAlert(regAlert, '');
+            showCard('account');
+        });
+    });
+
+    registerForm?.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        UI.showAlert(regAlert, '');
+
+        const { error, payload } = studentFields.validateAndBuildPayload();
+        if (error) {
+            UI.showAlert(regAlert, error);
             return;
         }
 
         regSubmit.disabled = true;
-        regSubmit.textContent = 'Registering...';
+        regSubmit.textContent = 'Saving Student...';
 
         try {
-            const res = await window.samsRpc('register_student', {
-                p_full_name: regName.value.trim(),
-                p_date_of_birth: regDob.value,
-                p_address: regAddress.value.trim(),
-                p_phone: regPhone.value.trim() || null,
-                p_guardian_name: regGuardianName.value.trim() || null,
-                p_guardian_phone: regGuardianPhone.value.trim() || null,
-                p_email: regEmail.value.trim() || null,
-                p_blood_group: regBloodGroup.value || null,
-                p_occupation_status: occupation,
-                p_school_name: occupation === 'School' ? regSchoolName.value.trim() : null,
-                p_school_board: occupation === 'School' ? regSchoolBoard.value : null,
-                p_college_name: occupation === 'College' ? regCollegeName.value.trim() : null
-            });
+            const res = await FAMILY_AUTH.rpc('family_register_student', payload);
 
-            if (res?.status === 'created' && res?.session_token) {
-                window.SAMS_SESSION.setSession(
-                    res.session_token,
-                    res.expires_at,
-                    `Registration successful! Your Student ID is ${res.student.student_code}.`
+            if (res?.status === 'created' && res?.student) {
+                FAMILY_AUTH.setPendingNotice(
+                    `Registration successful! ${res.student.full_name} has been assigned ID ${res.student.student_code}.`,
+                    'success'
                 );
                 window.location.href = DASHBOARD_URL;
             } else if (res?.status === 'duplicate') {
-                regAlert.textContent = `${res.message} (Student ID: ${res.student_code}) `;
-                const signInLink = document.createElement('a');
-                signInLink.href = DASHBOARD_URL;
-                signInLink.textContent = 'Sign in here';
-                signInLink.style.fontWeight = '700';
-                signInLink.style.textDecoration = 'underline';
-                regAlert.appendChild(signInLink);
+                regAlert.innerHTML = '';
+                const codeSuffix = res.student_code ? ` (Student ID: ${res.student_code}) ` : ' ';
+                regAlert.appendChild(document.createTextNode(`${res.message}${codeSuffix}`));
+                const link = document.createElement('a');
+                link.href = DASHBOARD_URL;
+                link.textContent = 'Open Student Portal';
+                link.style.fontWeight = '700';
+                link.style.textDecoration = 'underline';
+                regAlert.appendChild(link);
                 regAlert.className = 'portal-alert is-visible portal-alert--info';
             } else {
-                showAlert(regAlert, 'Unexpected response from server. Please try again.');
+                UI.showAlert(regAlert, 'Unexpected response from server. Please try again.');
             }
         } catch (err) {
-            showAlert(regAlert, err.message || 'Registration failed. Please check your details and try again.');
+            if (err.status === 401) {
+                FAMILY_AUTH.clearAuth();
+                showCard('account');
+                UI.showAlert(signupAlert, 'Your session expired. Please sign in on the Student Portal to continue.', 'info');
+                return;
+            }
+            UI.showAlert(regAlert, err.message || 'Registration failed. Please check your details and try again.');
         } finally {
             regSubmit.disabled = false;
-            regSubmit.textContent = 'Complete Registration';
+            regSubmit.textContent = 'Complete Student Registration';
         }
     });
+
+    bootRegisterFlow();
 });

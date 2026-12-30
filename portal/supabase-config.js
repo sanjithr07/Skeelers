@@ -62,160 +62,183 @@ window.samsRpc = async function samsRpc(functionName, payload, accessToken = nul
     return data;
 };
 
-// Security-backed student portal session manager: stores ONLY an opaque random token + expiry
-window.SAMS_SESSION = (() => {
-    const TOKEN_KEY = 'skeelers_portal_token_v1';
+// Clear deprecated passwordless student portal storage keys if present from older visits
+try {
+    localStorage.removeItem('skeelers_portal_token_v1');
+    sessionStorage.removeItem('skeelers_student_portal_v1');
+} catch (_) {
+    // Ignore storage restrictions
+}
 
-    function readRecord() {
-        try {
-            const raw = localStorage.getItem(TOKEN_KEY);
-            if (!raw) return null;
-            const parsed = JSON.parse(raw);
-            if (!parsed || typeof parsed.token !== 'string' || parsed.token.length < 32) {
-                clear();
-                return null;
-            }
-            if (parsed.expiresAt && Date.parse(parsed.expiresAt) <= Date.now()) {
-                clear();
-                return null;
-            }
-            return parsed;
-        } catch (_) {
-            clear();
-            return null;
-        }
-    }
-
-    function getToken() {
-        const rec = readRecord();
-        return rec ? rec.token : null;
-    }
-
-    function setSession(token, expiresAt, welcomeMessage = '') {
-        if (!token) return;
-        try {
-            const rec = { token, expiresAt };
-            if (welcomeMessage) rec.welcomeMessage = welcomeMessage;
-            localStorage.setItem(TOKEN_KEY, JSON.stringify(rec));
-        } catch (_) {
-            // Ignore storage errors in restricted environments
-        }
-    }
-
-    function consumeWelcomeMessage() {
-        const rec = readRecord();
-        if (!rec || !rec.welcomeMessage) return '';
-        const msg = rec.welcomeMessage;
-        delete rec.welcomeMessage;
-        try {
-            localStorage.setItem(TOKEN_KEY, JSON.stringify(rec));
-        } catch (_) {
-            // Ignore
-        }
-        return msg;
-    }
-
-    function clear() {
-        try {
-            localStorage.removeItem(TOKEN_KEY);
-            sessionStorage.removeItem('skeelers_student_portal_v1');
-        } catch (_) {
-            // Ignore
-        }
-    }
-
-    async function fetchMe() {
-        const token = getToken();
-        if (!token) return null;
-
-        const res = await window.samsRpc('student_portal_me', {
-            p_session_token: token
-        });
-
-        if (res && res.status === 'found' && res.student) {
-            return res;
-        }
-
-        clear();
-        return null;
-    }
-
-    async function logout() {
-        const token = getToken();
-        clear();
-        if (!token) return;
-        try {
-            await window.samsRpc('student_portal_logout', {
-                p_session_token: token
-            });
-        } catch (_) {
-            // Client state is already cleared even if network is unavailable
-        }
-    }
-
-    return {
-        getToken,
-        setSession,
-        consumeWelcomeMessage,
-        clear,
-        fetchMe,
-        logout
-    };
-})();
-
-// Staff Auth + PostgREST client for Admin & Coach web consoles
-window.SAMS_AUTH = (() => {
-    const AUTH_KEY = 'skeelers_staff_auth_v1';
-
+// Shared Supabase Auth + PostgREST client factory so Staff (SAMS_AUTH) and Family (SAMS_FAMILY_AUTH)
+// stay completely isolated on the same browser without duplicating token/refresh/RPC logic.
+function createSamsAuthClient(storageKey, noticeKey) {
     function readAuth() {
         try {
-            const raw = localStorage.getItem(AUTH_KEY);
+            const raw = localStorage.getItem(storageKey);
             return raw ? JSON.parse(raw) : null;
         } catch (_) {
             return null;
         }
     }
 
-    function saveAuth(authData) {
+    function writeAuth(record) {
+        try {
+            if (!record) {
+                localStorage.removeItem(storageKey);
+            } else {
+                localStorage.setItem(storageKey, JSON.stringify(record));
+            }
+        } catch (_) {
+            // Ignore storage errors in restricted environments
+        }
+        return record;
+    }
+
+    function saveAuth(authData, extras = {}) {
         if (!authData || !authData.access_token) return null;
         const expiresIn = Number(authData.expires_in || 3600);
+        const existing = readAuth();
         const stored = {
             access_token: authData.access_token,
-            refresh_token: authData.refresh_token,
+            refresh_token: authData.refresh_token || null,
             expires_at_ms: Date.now() + expiresIn * 1000,
-            user: authData.user || null
+            user: authData.user || existing?.user || null,
+            recovery_pending: Boolean(extras.recovery_pending)
         };
-        try {
-            localStorage.setItem(AUTH_KEY, JSON.stringify(stored));
-        } catch (_) {
-            // Ignore storage errors
-        }
-        return stored;
+        return writeAuth(stored);
     }
 
     function clearAuth() {
+        writeAuth(null);
+    }
+
+    function extractAuthErrorMessage(data, fallbackMsg) {
+        return (data && (data.error_description || data.msg || data.message)) || fallbackMsg;
+    }
+
+    function safeRedirectTarget(redirectTo) {
+        if (!redirectTo) return '';
         try {
-            localStorage.removeItem(AUTH_KEY);
+            const parsed = new URL(redirectTo, window.location.origin);
+            if (parsed.origin !== window.location.origin) return '';
+            return parsed.href;
         } catch (_) {
-            // Ignore
+            return '';
         }
     }
 
-    async function signInWithPassword(email, password) {
+    async function authRequest(path, payload, { method = 'POST', accessToken = null, timeoutMs = 20000 } = {}) {
         const { url, publishableKey } = window.SAMS_CONFIG || {};
-        const res = await window.samsFetchWithTimeout(`${url}/auth/v1/token?grant_type=password`, {
-            method: 'POST',
-            headers: {
-                'Content-Type': 'application/json',
-                'apikey': publishableKey
-            },
-            body: JSON.stringify({ email, password })
-        }, 20000);
-        const data = await res.json().catch(() => null);
-        if (!res.ok) {
-            throw new Error((data && (data.error_description || data.msg || data.message)) || 'Invalid email or password.');
+        if (!url || !publishableKey) {
+            throw new Error('Supabase configuration is missing.');
         }
+
+        const headers = {
+            'Content-Type': 'application/json',
+            'apikey': publishableKey
+        };
+        if (accessToken) {
+            headers['Authorization'] = `Bearer ${accessToken}`;
+        }
+
+        const res = await window.samsFetchWithTimeout(`${url}/auth/v1/${path}`, {
+            method,
+            headers,
+            body: payload !== undefined ? JSON.stringify(payload) : undefined
+        }, timeoutMs);
+
+        const data = await res.json().catch(() => null);
+        return { ok: res.ok, status: res.status, data };
+    }
+
+    async function signUp(email, password, redirectTo = '') {
+        const cleanRedirect = safeRedirectTarget(redirectTo);
+        const qs = cleanRedirect ? `?redirect_to=${encodeURIComponent(cleanRedirect)}` : '';
+        const { ok, status, data } = await authRequest(`signup${qs}`, {
+            email: String(email || '').trim(),
+            password: String(password || '')
+        });
+
+        if (!ok) {
+            const err = new Error(extractAuthErrorMessage(data, 'Could not create your account. Please try again.'));
+            err.status = status;
+            err.code = data && (data.error_code || data.code);
+            throw err;
+        }
+
+        if (data && data.access_token) {
+            const session = saveAuth(data);
+            return {
+                hasSession: true,
+                confirmationSent: false,
+                accountExistsHint: false,
+                session,
+                user: session.user
+            };
+        }
+
+        // Supabase returns user with empty identities array when email is already confirmed (anti-enumeration)
+        const identities = Array.isArray(data?.identities) ? data.identities : null;
+        const accountExistsHint = Boolean(identities && identities.length === 0);
+
+        return {
+            hasSession: false,
+            confirmationSent: !accountExistsHint,
+            accountExistsHint,
+            session: null,
+            user: data || null
+        };
+    }
+
+    async function signInWithPassword(email, password) {
+        const { ok, status, data } = await authRequest('token?grant_type=password', {
+            email: String(email || '').trim(),
+            password: String(password || '')
+        });
+
+        if (!ok) {
+            const err = new Error(extractAuthErrorMessage(data, 'Invalid email or password.'));
+            err.status = status;
+            err.code = data && (data.error_code || data.code);
+            throw err;
+        }
+
         return saveAuth(data);
+    }
+
+    async function resendSignupConfirmation(email, redirectTo = '') {
+        const cleanRedirect = safeRedirectTarget(redirectTo);
+        const qs = cleanRedirect ? `?redirect_to=${encodeURIComponent(cleanRedirect)}` : '';
+        const body = {
+            type: 'signup',
+            email: String(email || '').trim()
+        };
+        if (cleanRedirect) body.redirect_to = cleanRedirect;
+
+        const { ok, status, data } = await authRequest(`resend${qs}`, body);
+        if (!ok) {
+            const err = new Error(extractAuthErrorMessage(data, 'Could not resend verification email.'));
+            err.status = status;
+            err.code = data && (data.error_code || data.code);
+            throw err;
+        }
+        return true;
+    }
+
+    async function resetPasswordForEmail(email, redirectTo = '') {
+        const cleanRedirect = safeRedirectTarget(redirectTo);
+        const qs = cleanRedirect ? `?redirect_to=${encodeURIComponent(cleanRedirect)}` : '';
+        const { ok, status, data } = await authRequest(`recover${qs}`, {
+            email: String(email || '').trim()
+        });
+        if (!ok) {
+            const err = new Error(extractAuthErrorMessage(data, 'Could not send password reset email.'));
+            err.status = status;
+            err.code = data && (data.error_code || data.code);
+            throw err;
+        }
+        return true;
     }
 
     async function refreshSession() {
@@ -224,21 +247,15 @@ window.SAMS_AUTH = (() => {
             clearAuth();
             return null;
         }
-        const { url, publishableKey } = window.SAMS_CONFIG || {};
-        const res = await window.samsFetchWithTimeout(`${url}/auth/v1/token?grant_type=refresh_token`, {
-            method: 'POST',
-            headers: {
-                'Content-Type': 'application/json',
-                'apikey': publishableKey
-            },
-            body: JSON.stringify({ refresh_token: current.refresh_token })
-        });
-        if (!res.ok) {
+        const { ok, data } = await authRequest('token?grant_type=refresh_token', {
+            refresh_token: current.refresh_token
+        }, { timeoutMs: 15000 });
+
+        if (!ok) {
             clearAuth();
             return null;
         }
-        const data = await res.json().catch(() => null);
-        return saveAuth(data);
+        return saveAuth(data, { recovery_pending: Boolean(current.recovery_pending) });
     }
 
     async function getValidAccessToken() {
@@ -265,7 +282,39 @@ window.SAMS_AUTH = (() => {
             if (res.status === 401) clearAuth();
             return null;
         }
-        return res.json();
+        const user = await res.json();
+        const current = readAuth();
+        if (current) {
+            current.user = user;
+            writeAuth(current);
+        }
+        return user;
+    }
+
+    async function updatePassword(newPassword) {
+        const token = await getValidAccessToken();
+        if (!token) {
+            throw new Error('Your password reset link has expired. Please request a new reset email.');
+        }
+
+        const { ok, status, data } = await authRequest('user', {
+            password: String(newPassword || '')
+        }, { method: 'PUT', accessToken: token });
+
+        if (!ok) {
+            const err = new Error(extractAuthErrorMessage(data, 'Could not update password.'));
+            err.status = status;
+            err.code = data && (data.error_code || data.code);
+            throw err;
+        }
+
+        const current = readAuth();
+        if (current) {
+            current.user = data || current.user;
+            current.recovery_pending = false;
+            writeAuth(current);
+        }
+        return data;
     }
 
     async function signOut() {
@@ -274,7 +323,7 @@ window.SAMS_AUTH = (() => {
         if (!current?.access_token) return;
         const { url, publishableKey } = window.SAMS_CONFIG || {};
         try {
-            await fetch(`${url}/auth/v1/logout`, {
+            await fetch(`${url}/auth/v1/logout?scope=local`, {
                 method: 'POST',
                 headers: {
                     'apikey': publishableKey,
@@ -284,6 +333,66 @@ window.SAMS_AUTH = (() => {
         } catch (_) {
             // Local session is already cleared
         }
+    }
+
+    function consumeCallbackFromUrl() {
+        const rawHash = window.location.hash ? window.location.hash.slice(1) : '';
+        const hashParams = new URLSearchParams(rawHash);
+        const searchParams = new URLSearchParams(window.location.search || '');
+
+        const accessToken = hashParams.get('access_token');
+        const refreshToken = hashParams.get('refresh_token');
+        const expiresIn = hashParams.get('expires_in');
+        const type = (hashParams.get('type') || '').toLowerCase();
+        const errDesc = hashParams.get('error_description') || searchParams.get('error_description')
+            || hashParams.get('error') || searchParams.get('error');
+        const errCode = hashParams.get('error_code') || searchParams.get('error_code') || '';
+
+        const hasToken = Boolean(accessToken && accessToken.length > 20);
+        const hasError = Boolean(errDesc || errCode);
+
+        if (!hasToken && !hasError) {
+            return { handled: false };
+        }
+
+        // Immediately strip sensitive auth tokens or error params from the URL bar/history
+        try {
+            const cleanUrl = new URL(window.location.href);
+            if (hasToken || hashParams.has('error') || hashParams.has('error_description') || hashParams.has('error_code')) {
+                cleanUrl.hash = '';
+            }
+            ['error', 'error_code', 'error_description'].forEach(k => cleanUrl.searchParams.delete(k));
+            window.history.replaceState(null, '', cleanUrl.pathname + cleanUrl.search + cleanUrl.hash);
+        } catch (_) {
+            // Ignore history restrictions
+        }
+
+        if (hasError) {
+            return {
+                handled: true,
+                type,
+                isRecovery: type === 'recovery',
+                error: errDesc || 'Authentication link is invalid or has expired.',
+                errorCode: errCode
+            };
+        }
+
+        const session = saveAuth({
+            access_token: accessToken,
+            refresh_token: refreshToken || null,
+            expires_in: Number(expiresIn || 3600)
+        }, {
+            recovery_pending: type === 'recovery'
+        });
+
+        return {
+            handled: true,
+            type,
+            isRecovery: type === 'recovery',
+            session,
+            error: null,
+            errorCode: ''
+        };
     }
 
     async function rest(pathWithQuery, options = {}) {
@@ -344,16 +453,68 @@ window.SAMS_AUTH = (() => {
 
     function hasStoredSession() {
         const current = readAuth();
-        return Boolean(current?.access_token && current?.refresh_token);
+        return Boolean(current?.access_token);
+    }
+
+    function getStoredUserEmail() {
+        const current = readAuth();
+        return current?.user?.email || '';
+    }
+
+    function isRecoveryPending() {
+        const current = readAuth();
+        return Boolean(current?.recovery_pending);
+    }
+
+    function clearRecoveryPending() {
+        const current = readAuth();
+        if (!current) return;
+        current.recovery_pending = false;
+        writeAuth(current);
+    }
+
+    function setPendingNotice(message, type = 'success') {
+        if (!noticeKey || !message) return;
+        try {
+            sessionStorage.setItem(noticeKey, JSON.stringify({ message, type }));
+        } catch (_) {
+            // Ignore
+        }
+    }
+
+    function consumePendingNotice() {
+        if (!noticeKey) return null;
+        try {
+            const raw = sessionStorage.getItem(noticeKey);
+            if (!raw) return null;
+            sessionStorage.removeItem(noticeKey);
+            return JSON.parse(raw);
+        } catch (_) {
+            return null;
+        }
     }
 
     return {
         hasStoredSession,
+        getStoredUserEmail,
+        isRecoveryPending,
+        clearRecoveryPending,
+        setPendingNotice,
+        consumePendingNotice,
+        signUp,
         signInWithPassword,
+        resendSignupConfirmation,
+        resetPasswordForEmail,
+        updatePassword,
+        consumeCallbackFromUrl,
         getCurrentUser,
         getValidAccessToken,
         signOut,
+        clearAuth,
         rest,
         rpc
     };
-})();
+}
+
+window.SAMS_AUTH = createSamsAuthClient('skeelers_staff_auth_v1');
+window.SAMS_FAMILY_AUTH = createSamsAuthClient('skeelers_family_auth_v1', 'skeelers_family_notice_v1');

@@ -1,5 +1,5 @@
 -- ============================================================================
--- SAMS Schema, RLS, Sibling Deduplication, and Offline Sync Verification
+-- SAMS Schema, RLS, Family Auth, Sibling Deduplication, and Sync Verification
 -- Runs inside a rolled-back transaction so no test records persist.
 -- ============================================================================
 begin;
@@ -11,12 +11,16 @@ declare
   v_slot_id uuid;
   v_admin_auth_id uuid := gen_random_uuid();
   v_coach_auth_id uuid := gen_random_uuid();
+  v_family1_auth_id uuid := gen_random_uuid();
+  v_family2_auth_id uuid := gen_random_uuid();
   v_admin_profile_id uuid;
   v_coach_profile_id uuid;
+  v_family1_id uuid;
   v_device_uuid uuid := gen_random_uuid();
   v_res jsonb;
   v_john_id uuid;
   v_jane_id uuid;
+  v_walkin_id uuid;
   v_rec_id uuid;
   v_op1 uuid := gen_random_uuid();
   v_op2 uuid := gen_random_uuid();
@@ -25,8 +29,16 @@ declare
   v_perm_denied boolean := false;
   v_student_seq_val bigint;
   v_student_seq_called boolean;
+  v_coach_seq_val bigint;
+  v_coach_seq_called boolean;
+  v_admin_seq_val bigint;
+  v_admin_seq_called boolean;
+  v_count integer;
 begin
   select last_value, is_called into v_student_seq_val, v_student_seq_called from public.student_code_seq;
+  select last_value, is_called into v_coach_seq_val, v_coach_seq_called from public.coach_code_seq;
+  select last_value, is_called into v_admin_seq_val, v_admin_seq_called from public.admin_code_seq;
+
   -- 0. Verify seeded locations
   select id into v_decathlon_id from public.locations where code = 'DEC-THL';
   assert v_decathlon_id is not null, 'Decathlon location must exist';
@@ -35,24 +47,26 @@ begin
   insert into auth.users (id, instance_id, aud, role, email, encrypted_password, email_confirmed_at, raw_app_meta_data, raw_user_meta_data, created_at, updated_at)
   values
     (v_admin_auth_id, '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', 'admin-test@skeelers.in', crypt('TestPass123!', gen_salt('bf')), now(), '{"provider":"email","providers":["email"]}'::jsonb, '{}'::jsonb, now(), now()),
-    (v_coach_auth_id, '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', 'coach-test@skeelers.in', crypt('TestPass123!', gen_salt('bf')), now(), '{"provider":"email","providers":["email"]}'::jsonb, '{}'::jsonb, now(), now());
+    (v_coach_auth_id, '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', 'coach-test@skeelers.in', crypt('TestPass123!', gen_salt('bf')), now(), '{"provider":"email","providers":["email"]}'::jsonb, '{}'::jsonb, now(), now()),
+    (v_family1_auth_id, '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', 'parent.doe@example.com', crypt('TestPass123!', gen_salt('bf')), now(), '{"provider":"email","providers":["email"]}'::jsonb, '{}'::jsonb, now(), now()),
+    (v_family2_auth_id, '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', 'other.parent@example.com', crypt('TestPass123!', gen_salt('bf')), now(), '{"provider":"email","providers":["email"]}'::jsonb, '{}'::jsonb, now(), now());
 
   insert into public.staff_profiles (auth_user_id, role, full_name, email)
   values (v_admin_auth_id, 'admin', 'Test Admin', 'admin-test@skeelers.in')
   returning id into v_admin_profile_id;
 
-  insert into public.admin_users (profile_id) values (v_admin_profile_id);
+  insert into public.admin_users (profile_id, admin_code) values (v_admin_profile_id, 'ADM-TEST99');
 
   insert into public.staff_profiles (auth_user_id, role, full_name, email)
   values (v_coach_auth_id, 'coach', 'Coach A', 'coach-test@skeelers.in')
   returning id into v_coach_profile_id;
 
-  insert into public.coaches (profile_id, full_name, email) values (v_coach_profile_id, 'Coach A', 'coach-test@skeelers.in');
+  insert into public.coaches (profile_id, coach_code, full_name, email) values (v_coach_profile_id, 'CCH-TEST99', 'Coach A', 'coach-test@skeelers.in');
 
-  -- 2. Test ANON public portal permissions & sibling registration
+  -- 2. Test ANON permissions (must be blocked from PII & family RPCs)
   perform set_config('role', 'anon', true);
 
-  -- Anon cannot SELECT public.students directly
+  v_perm_denied := false;
   begin
     execute 'select count(*) from public.students';
     assert false, 'anon must not be able to SELECT public.students';
@@ -61,40 +75,126 @@ begin
   end;
   assert v_perm_denied, 'Expected insufficient_privilege for anon on students';
 
+  v_perm_denied := false;
+  begin
+    execute 'select public.family_portal_dashboard()';
+    assert false, 'anon must not execute family_portal_dashboard';
+  exception when insufficient_privilege then
+    v_perm_denied := true;
+  end;
+  assert v_perm_denied, 'Expected insufficient_privilege for anon on family_portal_dashboard';
+
+  -- 3. Test FAMILY 1: register siblings, dedup, update profile, security guards
+  perform set_config('role', 'authenticated', true);
+  perform set_config(
+    'request.jwt.claims',
+    json_build_object('sub', v_family1_auth_id, 'role', 'authenticated', 'email', 'parent.doe@example.com')::text,
+    true
+  );
+
   -- Register sibling 1 (John - School)
-  v_res := public.register_student(
+  v_res := public.family_register_student(
     'John Doe', date '2014-05-10', 'Kottayam, Kerala',
     null, 'Parent Doe', '+91 98765 43210', 'parent.doe@example.com',
     'O+', 'School', 'CMS College School', 'cbse', null
   );
   assert v_res->>'status' = 'created', 'John should register';
+  assert (v_res->'student'->>'school_board') = 'CBSE', 'Board must normalize to CBSE';
   v_john_id := (v_res->'student'->>'id')::uuid;
 
-  -- Register sibling 2 (Jane - College) with SAME parent phone & email
-  v_res := public.register_student(
+  -- Register sibling 2 (Jane - College) under same family account
+  v_res := public.family_register_student(
     'Jane Doe', date '2007-08-20', 'Kottayam, Kerala',
     '9876543211', null, '+91 98765 43210', 'parent.doe@example.com',
     'A+', 'College', null, null, 'CMS College Kottayam'
   );
-  assert v_res->>'status' = 'created', 'Sibling Jane with same parent phone/email must be allowed';
+  assert v_res->>'status' = 'created', 'Sibling Jane with same parent email/phone must be allowed';
   assert (v_res->'student'->>'college_name') = 'CMS College Kottayam', 'College name must be saved';
   v_jane_id := (v_res->'student'->>'id')::uuid;
 
-  -- Duplicate registration of John must be caught
-  v_res := public.register_student(
+  -- Duplicate registration of John must be caught cleanly
+  v_res := public.family_register_student(
     '  john   doe ', date '2014-05-10', 'Kottayam, Kerala',
-    null, 'Parent Doe', '9876543210', 'parent.doe@example.com'
+    null, 'Parent Doe', '9876543210', 'parent.doe@example.com',
+    'O+', 'School', 'CMS College School', 'cbse', null
   );
   assert v_res->>'status' = 'duplicate', 'Duplicate registration must be blocked';
 
-  -- Name + DOB portal lookup
-  v_res := public.student_portal_lookup('john doe', date '2014-05-10');
-  assert v_res->>'status' = 'found', 'Portal lookup must find John';
-  assert (v_res->'student'->>'school_board') = 'CBSE', 'Board must normalize to CBSE';
+  -- Update child details allowed
+  v_res := public.family_update_student(
+    v_john_id,
+    'John Doe', date '2014-05-10', 'Updated Kottayam Address',
+    null, 'Parent Doe', '9876543210', 'parent.doe@example.com',
+    'O+', 'School', 'CMS High School', 'ICSE', null
+  );
+  assert v_res->>'status' = 'updated', 'Parent update must succeed';
+  assert (v_res->'student'->>'school_board') = 'ICSE', 'Updated board must save';
 
-  -- 3. Test ADMIN creates class and slot
-  perform set_config('role', 'authenticated', true);
-  perform set_config('request.jwt.claims', json_build_object('sub', v_admin_auth_id, 'role', 'authenticated')::text, true);
+  -- Security test: Parent CANNOT tamper with fee_status, student_code, or active via direct UPDATE
+  v_perm_denied := false;
+  begin
+    update public.students set fee_status = 'paid' where id = v_john_id;
+    assert false, 'Parent must not modify fee_status';
+  exception when insufficient_privilege then
+    v_perm_denied := true;
+  end;
+  assert v_perm_denied, 'Expected guard rejection when parent modifies fee_status';
+
+  v_perm_denied := false;
+  begin
+    update public.students set student_code = 'SKL-9999' where id = v_john_id;
+    assert false, 'Parent must not modify student_code';
+  exception when insufficient_privilege then
+    v_perm_denied := true;
+  end;
+  assert v_perm_denied, 'Expected guard rejection when parent modifies student_code';
+
+  -- Verify dashboard returns both siblings
+  v_res := public.family_portal_dashboard();
+  assert jsonb_array_length(v_res->'children') = 2, 'Dashboard must return both registered siblings';
+
+  select id into v_family1_id from public.family_accounts where auth_user_id = v_family1_auth_id;
+  assert v_family1_id is not null, 'Family account must exist';
+
+  -- 4. Test FAMILY 2 isolation (BOLA / IDOR check)
+  perform set_config(
+    'request.jwt.claims',
+    json_build_object('sub', v_family2_auth_id, 'role', 'authenticated', 'email', 'other.parent@example.com')::text,
+    true
+  );
+
+  select count(*) into v_count from public.students;
+  assert v_count = 0, 'Family 2 must see zero students belonging to Family 1';
+
+  v_perm_denied := false;
+  begin
+    perform public.family_update_student(
+      v_john_id, 'Hacked Name', date '2014-05-10', 'Addr',
+      null, 'Hacker', '9999999999', null, null, 'Working', null, null, null
+    );
+    assert false, 'Family 2 must not update Family 1 child';
+  exception when insufficient_privilege then
+    v_perm_denied := true;
+  end;
+  assert v_perm_denied, 'Expected insufficient_privilege when Family 2 updates Family 1 student';
+
+  -- Family 2 cannot insert child attached to Family 1
+  v_perm_denied := false;
+  begin
+    insert into public.students (family_account_id, full_name, date_of_birth, phone, address)
+    values (v_family1_id, 'Injected Kid', date '2015-01-01', '9999999999', 'Kottayam');
+    assert false, 'Family 2 must not attach child to Family 1 account';
+  exception when insufficient_privilege then
+    v_perm_denied := true;
+  end;
+  assert v_perm_denied, 'Expected insufficient_privilege on cross-family insert';
+
+  -- 5. Test ADMIN creates class, slot, and direct walk-in student (assign_student_code check)
+  perform set_config(
+    'request.jwt.claims',
+    json_build_object('sub', v_admin_auth_id, 'role', 'authenticated', 'email', 'admin-test@skeelers.in')::text,
+    true
+  );
 
   insert into public.classes (location_id, name, created_by)
   values (v_decathlon_id, 'Beginners Batch', v_admin_profile_id)
@@ -104,10 +204,18 @@ begin
   values (v_class_id, 3, time '16:00', time '17:00', 'Wednesday 4:00 PM')
   returning id into v_slot_id;
 
-  -- 4. Test COACH A workflow
-  perform set_config('request.jwt.claims', json_build_object('sub', v_coach_auth_id, 'role', 'authenticated')::text, true);
+  insert into public.students (full_name, date_of_birth, guardian_name, guardian_phone, address, occupation_status)
+  values ('Walkin Student', date '2016-03-15', 'Walkin Parent', '9123456789', 'Kottayam', 'Other')
+  returning id into v_walkin_id;
+  assert v_walkin_id is not null, 'Admin direct student INSERT via RLS must generate SKL code cleanly';
 
-  -- Coach cannot insert into locations
+  -- 6. Test COACH workflow
+  perform set_config(
+    'request.jwt.claims',
+    json_build_object('sub', v_coach_auth_id, 'role', 'authenticated', 'email', 'coach-test@skeelers.in')::text,
+    true
+  );
+
   v_perm_denied := false;
   begin
     insert into public.locations (code, name) values ('BAD', 'Unauthorized Place');
@@ -117,15 +225,12 @@ begin
   end;
   assert v_perm_denied, 'Expected RLS denial when coach creates location';
 
-  -- Coach registers device
   v_res := public.register_device(v_device_uuid, 'Coach Pixel', '1.0.0');
   assert v_res->>'status' = 'active', 'Device must register as active';
 
-  -- Coach adds John to Beginners Batch (covers all slots of that class)
   v_res := public.upsert_class_student(v_class_id, v_john_id, true, v_device_uuid);
   assert (v_res->>'active')::boolean = true, 'John must be enrolled in class';
 
-  -- Coach marks attendance offline + syncs batch (with idempotency retry + yesterday rejection)
   v_res := public.sync_attendance_batch(
     v_device_uuid,
     jsonb_build_array(
@@ -144,7 +249,7 @@ begin
         'location_id', v_decathlon_id,
         'class_id', v_class_id,
         'slot_id', v_slot_id,
-        'session_date', (v_today_ist - 1),
+        'session_date', (v_today_ist - 3),
         'student_id', v_john_id,
         'status', 'present',
         'marked_at', now()
@@ -152,10 +257,9 @@ begin
     )
   );
   assert (v_res->'results'->0->>'result_status') = 'applied', 'First op must apply';
-  assert (v_res->'results'->1->>'error_code') = 'CORRECTION_WINDOW_EXPIRED', 'Yesterday edit by coach must reject';
+  assert (v_res->'results'->1->>'error_code') = 'CORRECTION_WINDOW_EXPIRED', '3-day-old edit by coach must reject';
   v_rec_id := (v_res->'results'->0->>'record_id')::uuid;
 
-  -- Retry same operation_id (idempotent) + stale expected_version conflict
   v_res := public.sync_attendance_batch(
     v_device_uuid,
     jsonb_build_array(
@@ -185,14 +289,31 @@ begin
   assert (v_res->'results'->0->>'result_status') = 'duplicate', 'Retry must return duplicate';
   assert (v_res->'results'->1->>'result_status') = 'conflict', 'Version mismatch must return conflict';
 
-  -- 5. Test ADMIN correction + device revocation
-  perform set_config('request.jwt.claims', json_build_object('sub', v_admin_auth_id, 'role', 'authenticated')::text, true);
+  -- Confirm Family 1 dashboard now reflects class enrollment & attendance
+  perform set_config(
+    'request.jwt.claims',
+    json_build_object('sub', v_family1_auth_id, 'role', 'authenticated', 'email', 'parent.doe@example.com')::text,
+    true
+  );
+  v_res := public.family_portal_dashboard();
+  assert ((v_res->'children'->0->'stats'->>'present_count')::int) = 1, 'Family dashboard must reflect 1 present session';
+  assert jsonb_array_length(v_res->'children'->0->'enrolled_classes') = 1, 'Family dashboard must show enrolled class';
+
+  -- 7. Test ADMIN correction + device revocation
+  perform set_config(
+    'request.jwt.claims',
+    json_build_object('sub', v_admin_auth_id, 'role', 'authenticated', 'email', 'admin-test@skeelers.in')::text,
+    true
+  );
   v_res := public.admin_correct_attendance(v_rec_id, 'absent', 'Verified against sign-in sheet');
   assert v_res->>'status' = 'absent' and (v_res->>'version')::int = 2, 'Admin correction must bump version';
 
-  -- Revoke device and confirm coach sync is blocked
   update public.devices set active = false where device_uuid = v_device_uuid;
-  perform set_config('request.jwt.claims', json_build_object('sub', v_coach_auth_id, 'role', 'authenticated')::text, true);
+  perform set_config(
+    'request.jwt.claims',
+    json_build_object('sub', v_coach_auth_id, 'role', 'authenticated', 'email', 'coach-test@skeelers.in')::text,
+    true
+  );
   v_perm_denied := false;
   begin
     perform public.sync_attendance_batch(v_device_uuid, '[]'::jsonb);
@@ -202,11 +323,11 @@ begin
   end;
   assert v_perm_denied, 'Expected revoked device denial';
 
-  -- Reset role to owner before restoring non-transactional sequences
+  -- Restore non-transactional sequences before rollback
   perform set_config('role', 'postgres', true);
   perform setval('public.student_code_seq', v_student_seq_val, v_student_seq_called);
-  perform setval('public.coach_code_seq', 1, false);
-  perform setval('public.admin_code_seq', 1, false);
+  perform setval('public.coach_code_seq', v_coach_seq_val, v_coach_seq_called);
+  perform setval('public.admin_code_seq', v_admin_seq_val, v_admin_seq_called);
 end $$;
 
 select 'ALL_SAMS_SCHEMA_TESTS_PASSED' as test_status;
