@@ -28,8 +28,8 @@ document.addEventListener('DOMContentLoaded', () => {
             return;
         }
         if (cb.type === 'signup') {
-            FAMILY_AUTH.setPendingNotice('Email verified! Complete your student registration below.', 'success');
-            window.location.replace(REGISTER_URL);
+            FAMILY_AUTH.setPendingNotice('Email verified! Click + Add Student to register a student profile.', 'success');
+            window.location.replace(DASHBOARD_URL);
             return;
         }
         window.location.replace(DASHBOARD_URL);
@@ -128,7 +128,6 @@ document.addEventListener('DOMContentLoaded', () => {
     const resendBtn = document.getElementById('btn-resend-verify');
     const changeEmailBtn = document.getElementById('btn-change-signup-email');
 
-    const regFamilyEmail = document.getElementById('reg-family-email');
     const regStudentEyebrow = document.getElementById('reg-student-eyebrow');
     const regStudentHeading = document.getElementById('reg-student-heading');
     const regStudentSubtitle = document.getElementById('reg-student-subtitle');
@@ -204,17 +203,16 @@ document.addEventListener('DOMContentLoaded', () => {
         const hasExisting = children.length > 0;
         const firstChild = hasExisting ? children[0].student : null;
 
-        if (regFamilyEmail) regFamilyEmail.textContent = user.email || dashboard?.account?.email || '';
         if (regStudentEyebrow) {
-            regStudentEyebrow.textContent = hasExisting ? 'Student Registration · Add Student' : 'Step 2 of 2 · Student Details';
+            regStudentEyebrow.textContent = 'Student Registration';
         }
         if (regStudentHeading) {
-            regStudentHeading.textContent = hasExisting ? 'Add Another Student / Sibling' : 'Register Student';
+            regStudentHeading.textContent = hasExisting ? 'Add Another Student' : 'Add Student';
         }
         if (regStudentSubtitle) {
             regStudentSubtitle.textContent = hasExisting
                 ? 'Saved contact details are pre-filled below. Update anything specific for this student.'
-                : 'Complete the student details below. You can add additional students or siblings anytime from your portal.';
+                : 'Complete the student details below. You can add more students anytime from your profile.';
         }
 
         if (regExistingSiblings) {
@@ -327,14 +325,13 @@ document.addEventListener('DOMContentLoaded', () => {
         signupSubmit.textContent = 'Creating Account...';
 
         try {
-            const redirectUrl = `${window.location.origin}${REGISTER_URL}`;
+            const redirectUrl = `${window.location.origin}${DASHBOARD_URL}`;
             const res = await FAMILY_AUTH.signUp(email, password, redirectUrl);
 
             if (res.hasSession) {
-                const user = res.user || await FAMILY_AUTH.getCurrentUser();
-                const dashboard = await FAMILY_AUTH.rpc('family_portal_dashboard');
-                showStudentStep(user, dashboard);
-                UI.showAlert(regAlert, 'Account created! Fill in the student details below to finish registration.', 'success');
+                FAMILY_AUTH.setPendingNotice('Account created! Click + Add Student to add a student profile.', 'success');
+                window.location.href = DASHBOARD_URL;
+                return;
             } else if (res.accountExistsHint) {
                 signupAlert.innerHTML = '';
                 signupAlert.appendChild(document.createTextNode('An account with this email already exists. '));
@@ -353,7 +350,7 @@ document.addEventListener('DOMContentLoaded', () => {
             UI.showAlert(signupAlert, err.message || 'Could not create your account. Please try again.');
         } finally {
             signupSubmit.disabled = false;
-            signupSubmit.textContent = 'Create Account & Continue';
+            signupSubmit.textContent = 'Create Account';
         }
     });
 
@@ -362,7 +359,7 @@ document.addEventListener('DOMContentLoaded', () => {
         UI.showAlert(verifyAlert, '');
         resendBtn.disabled = true;
         try {
-            await FAMILY_AUTH.resendSignupConfirmation(pendingVerifyEmail, `${window.location.origin}${REGISTER_URL}`);
+            await FAMILY_AUTH.resendSignupConfirmation(pendingVerifyEmail, `${window.location.origin}${DASHBOARD_URL}`);
             UI.showAlert(verifyAlert, `Confirmation link re-sent to ${pendingVerifyEmail}. Please check your Inbox and Spam folder.`, 'success');
             startResendCooldown(60);
         } catch (err) {
