@@ -5,20 +5,20 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="robots" content="noindex, nofollow">
-    <title>Student Profile &amp; Stats — Skeelers Roller Skating Club</title>
+    <title>Student Portal — Skeelers Roller Skating Club</title>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link
         href="https://fonts.googleapis.com/css2?family=Syne:wght@400;600;700;800&family=Inter:wght@300;400;500;600;700&display=swap"
         rel="stylesheet">
-    <link rel="stylesheet" href="../css/style.css">
-    <link rel="stylesheet" href="student-portal.css">
+    <link rel="stylesheet" href="/css/style.css">
+    <link rel="stylesheet" href="/portal/student-portal.css">
 </head>
 
 <body class="portal-page-body">
     <header class="navbar scrolled portal-page-nav" id="navbar">
         <div class="nav-inner">
-            <a href="../index.html" class="logo">SKEELERS</a>
+            <a href="/index.html" class="logo">SKEELERS</a>
 
             <nav class="nav-links" id="nav-links">
                 <!-- Mobile-only drawer items -->
@@ -26,7 +26,11 @@
                     <button type="button" class="nav-link portal-menu-btn" data-action="refresh" hidden>
                         Refresh Stats
                     </button>
-                    <a href="../index.html" class="nav-link">Back to Website</a>
+                    <a href="/portal/register/" class="nav-link" data-auth-only hidden>+ Add Student</a>
+                    <button type="button" class="nav-link portal-menu-btn" data-action="change-password" hidden>
+                        Change Password
+                    </button>
+                    <a href="/index.html" class="nav-link">Back to Website</a>
                 </div>
                 <div class="mobile-nav-footer">
                     <button type="button" class="btn-nav" data-action="signout" hidden>Sign Out</button>
@@ -36,7 +40,11 @@
                 <button type="button" class="nav-link portal-menu-btn desktop-only" data-action="refresh" hidden>
                     Refresh Stats
                 </button>
-                <a href="../index.html" class="nav-link desktop-only">Back to Website</a>
+                <a href="/portal/register/" class="nav-link desktop-only" data-auth-only hidden>+ Add Student</a>
+                <button type="button" class="nav-link portal-menu-btn desktop-only" data-action="change-password" hidden>
+                    Change Password
+                </button>
+                <a href="/index.html" class="nav-link desktop-only">Back to Website</a>
                 <button type="button" class="btn-nav desktop-only" data-action="signout" hidden>Sign Out</button>
             </nav>
 
@@ -58,51 +66,138 @@
                 <div class="portal-skeleton-card"></div>
             </section>
 
-            <!-- Signed-out fallback view (if visited directly without session) -->
+            <!-- VIEW 1: Sign In (Email + Password) -->
             <section id="dashboard-signin-card" class="portal-page-card" hidden>
                 <div class="portal-header">
                     <span class="portal-eyebrow">Student Portal</span>
-                    <h1 class="portal-page-heading">Sign In to View Stats</h1>
+                    <h1 class="portal-page-heading">Sign In</h1>
                     <p class="portal-subtitle">
-                        Enter your full name and date of birth to load your Skeelers profile, attendance, and fee status.
+                        Sign in with your email and password to view student attendance, monthly fees, and manage profiles.
                     </p>
                 </div>
 
                 <form id="dashboard-signin-form" class="portal-form" novalidate>
                     <div id="dashboard-signin-alert" class="portal-alert" role="alert"></div>
 
-                    <div class="portal-grid-2">
-                        <div class="portal-field">
-                            <label for="dash-full-name">Full Name <span class="portal-req">*</span></label>
-                            <input type="text" id="dash-full-name" name="full_name" autocomplete="name"
-                                placeholder="Enter student's full name" required>
-                        </div>
-
-                        <div class="portal-field">
-                            <label for="dash-dob">Date of Birth <span class="portal-req">*</span></label>
-                            <input type="date" id="dash-dob" name="date_of_birth" autocomplete="bday" required>
-                        </div>
+                    <div class="portal-field">
+                        <label for="signin-email">Email Address <span class="portal-req">*</span></label>
+                        <input type="email" id="signin-email" name="email" autocomplete="email"
+                            placeholder="name@example.com" required>
                     </div>
 
-                    <div class="portal-field" id="dash-phone-wrap" hidden>
-                        <label for="dash-phone">Registered Phone Number <span class="portal-req">*</span></label>
-                        <input type="tel" id="dash-phone" name="phone" autocomplete="tel"
-                            placeholder="Student or parent phone">
+                    <div class="portal-field">
+                        <label for="signin-password">
+                            <span>Password <span class="portal-req">*</span></span>
+                            <button type="button" id="btn-open-forgot" class="portal-inline-link-btn">Forgot password?</button>
+                        </label>
+                        <div class="portal-pw-wrap">
+                            <input type="password" id="signin-password" name="password" autocomplete="current-password"
+                                placeholder="Enter password" required>
+                            <button type="button" class="portal-pw-toggle" data-toggle-password="signin-password"
+                                aria-label="Show password">Show</button>
+                        </div>
                     </div>
 
                     <button type="submit" id="dashboard-signin-submit" class="btn-primary portal-submit-btn">
-                        Sign In &amp; View Stats
+                        Sign In to Portal
                     </button>
                 </form>
 
                 <div class="portal-switch">
-                    Not registered yet?
-                    <a href="/portal/register/">Register here</a>
+                    New to Skeelers?
+                    <a href="/portal/register/">Create account &amp; register</a>
                 </div>
             </section>
 
-            <!-- Signed-in Student Profile & Stats View -->
+            <!-- VIEW 2: Forgot Password -->
+            <section id="dashboard-forgot-card" class="portal-page-card" hidden>
+                <div class="portal-header">
+                    <span class="portal-eyebrow">Password Recovery</span>
+                    <h1 class="portal-page-heading">Forgot Password</h1>
+                    <p class="portal-subtitle">
+                        Enter your registered email address and we will send you a link to set a new password.
+                    </p>
+                </div>
+
+                <form id="dashboard-forgot-form" class="portal-form" novalidate>
+                    <div id="dashboard-forgot-alert" class="portal-alert" role="alert"></div>
+
+                    <div class="portal-field">
+                        <label for="forgot-email">Registered Email Address <span class="portal-req">*</span></label>
+                        <input type="email" id="forgot-email" name="email" autocomplete="email"
+                            placeholder="name@example.com" required>
+                    </div>
+
+                    <button type="submit" id="dashboard-forgot-submit" class="btn-primary portal-submit-btn">
+                        Send Reset Link
+                    </button>
+                </form>
+
+                <div class="portal-switch">
+                    Remembered your password?
+                    <button type="button" id="btn-back-to-signin">Back to Sign In</button>
+                </div>
+            </section>
+
+            <!-- VIEW 3: Set New Password (Recovery link or Change Password) -->
+            <section id="dashboard-reset-card" class="portal-page-card" hidden>
+                <div class="portal-header">
+                    <span class="portal-eyebrow" id="reset-eyebrow">Account Security</span>
+                    <h1 class="portal-page-heading" id="reset-heading">Set New Password</h1>
+                    <p class="portal-subtitle" id="reset-subtitle">
+                        Choose a strong password (at least 8 characters) for your Skeelers account.
+                    </p>
+                </div>
+
+                <form id="dashboard-reset-form" class="portal-form" novalidate>
+                    <div id="dashboard-reset-alert" class="portal-alert" role="alert"></div>
+
+                    <div class="portal-field">
+                        <label for="reset-password">New Password <span class="portal-req">*</span></label>
+                        <div class="portal-pw-wrap">
+                            <input type="password" id="reset-password" autocomplete="new-password"
+                                minlength="8" placeholder="At least 8 characters" required>
+                            <button type="button" class="portal-pw-toggle" data-toggle-password="reset-password"
+                                aria-label="Show password">Show</button>
+                        </div>
+                    </div>
+
+                    <div class="portal-field">
+                        <label for="reset-password-confirm">Confirm New Password <span class="portal-req">*</span></label>
+                        <div class="portal-pw-wrap">
+                            <input type="password" id="reset-password-confirm" autocomplete="new-password"
+                                minlength="8" placeholder="Re-enter new password" required>
+                            <button type="button" class="portal-pw-toggle" data-toggle-password="reset-password-confirm"
+                                aria-label="Show password">Show</button>
+                        </div>
+                    </div>
+
+                    <div class="portal-verify-actions">
+                        <button type="submit" id="dashboard-reset-submit" class="btn-primary portal-submit-btn">
+                            Save New Password
+                        </button>
+                        <button type="button" id="btn-reset-cancel" class="btn-outline portal-nav-btn" hidden>
+                            Cancel
+                        </button>
+                    </div>
+                </form>
+            </section>
+
+            <!-- VIEW 4: Signed-in Student & Sibling Dashboard -->
             <section id="dashboard-profile-card" class="portal-page-card" hidden>
+                <div class="portal-family-bar">
+                    <div>
+                        <span class="portal-family-bar-label">Signed-in Account</span>
+                        <strong id="dash-family-email">—</strong>
+                    </div>
+                    <div class="portal-family-bar-actions">
+                        <a href="/portal/register/" class="btn-outline portal-nav-btn">+ Add Student</a>
+                    </div>
+                </div>
+
+                <!-- Sibling selector tabs (visible when 2+ students) -->
+                <div id="dashboard-sibling-tabs" class="portal-sibling-tabs" role="tablist" aria-label="Registered Students" hidden></div>
+
                 <div class="portal-page-toprow portal-page-toprow--profile">
                     <div>
                         <span class="portal-eyebrow" id="dash-eyebrow">Student Record</span>
@@ -113,12 +208,132 @@
 
                 <div id="dashboard-alert" class="portal-alert" role="status"></div>
                 <div id="dashboard-profile-content"></div>
+
+                <!-- Edit Child Details Form (shown inline when Edit Details is clicked) -->
+                <form id="dashboard-edit-form" class="portal-form portal-edit-box" hidden novalidate>
+                    <div class="portal-section-header-row">
+                        <div class="portal-section-label">Edit Student Details</div>
+                        <button type="button" id="btn-edit-cancel-top" class="portal-inline-link-btn">Cancel</button>
+                    </div>
+                    <div id="dashboard-edit-alert" class="portal-alert" role="alert"></div>
+
+                    <div class="portal-grid-2">
+                        <div class="portal-field">
+                            <label for="edit-full-name">Full Name <span class="portal-req">*</span></label>
+                            <input type="text" id="edit-full-name" required>
+                        </div>
+                        <div class="portal-field">
+                            <label for="edit-dob">
+                                <span>Date of Birth <span class="portal-req">*</span></span>
+                                <span class="portal-age-pill" id="edit-age-badge">Age: —</span>
+                            </label>
+                            <input type="date" id="edit-dob" required>
+                        </div>
+                    </div>
+
+                    <div class="portal-grid-2">
+                        <div class="portal-field">
+                            <label for="edit-phone">
+                                <span>Student Phone</span>
+                                <span class="portal-req" id="edit-phone-req">(optional)</span>
+                            </label>
+                            <input type="tel" id="edit-phone">
+                        </div>
+                        <div class="portal-field">
+                            <label for="edit-email">Contact Email</label>
+                            <input type="email" id="edit-email">
+                        </div>
+                    </div>
+
+                    <div class="portal-grid-2">
+                        <div class="portal-field">
+                            <label for="edit-guardian-name">
+                                <span>Parent / Guardian Name</span>
+                                <span class="portal-req" id="edit-guardian-name-req">*</span>
+                            </label>
+                            <input type="text" id="edit-guardian-name">
+                        </div>
+                        <div class="portal-field">
+                            <label for="edit-guardian-phone">
+                                <span>Parent / Guardian Phone</span>
+                                <span class="portal-req" id="edit-guardian-phone-req">*</span>
+                            </label>
+                            <input type="tel" id="edit-guardian-phone">
+                        </div>
+                    </div>
+
+                    <div class="portal-field">
+                        <label for="edit-address">Address <span class="portal-req">*</span></label>
+                        <textarea id="edit-address" required></textarea>
+                    </div>
+
+                    <div class="portal-grid-2">
+                        <div class="portal-field">
+                            <label for="edit-blood-group">Blood Group</label>
+                            <select id="edit-blood-group">
+                                <option value="">Select blood group</option>
+                                <option value="A+">A+</option>
+                                <option value="A-">A-</option>
+                                <option value="B+">B+</option>
+                                <option value="B-">B-</option>
+                                <option value="AB+">AB+</option>
+                                <option value="AB-">AB-</option>
+                                <option value="O+">O+</option>
+                                <option value="O-">O-</option>
+                                <option value="Unknown">Unknown</option>
+                            </select>
+                        </div>
+                        <div class="portal-field">
+                            <label for="edit-occupation-status">Status <span class="portal-req">*</span></label>
+                            <select id="edit-occupation-status" required>
+                                <option value="">Select status</option>
+                                <option value="School">School</option>
+                                <option value="College">College</option>
+                                <option value="Working">Working</option>
+                                <option value="Other">Other</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <div class="portal-grid-2" id="edit-school-fields" hidden>
+                        <div class="portal-field">
+                            <label for="edit-school-name">School Name <span class="portal-req">*</span></label>
+                            <input type="text" id="edit-school-name">
+                        </div>
+                        <div class="portal-field">
+                            <label for="edit-school-board">School Board <span class="portal-req">*</span></label>
+                            <select id="edit-school-board">
+                                <option value="">Select board</option>
+                                <option value="CBSE">CBSE</option>
+                                <option value="State">State</option>
+                                <option value="Metric">Metric</option>
+                                <option value="ICSE">ICSE</option>
+                                <option value="Other">Other</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <div class="portal-field" id="edit-college-fields" hidden>
+                        <label for="edit-college-name">College Name <span class="portal-req">*</span></label>
+                        <input type="text" id="edit-college-name">
+                    </div>
+
+                    <div class="portal-verify-actions">
+                        <button type="submit" id="dashboard-edit-submit" class="btn-primary portal-submit-btn">
+                            Save Student Details
+                        </button>
+                        <button type="button" id="btn-edit-cancel" class="btn-outline portal-nav-btn">
+                            Cancel
+                        </button>
+                    </div>
+                </form>
             </section>
         </div>
     </main>
 
-    <script src="supabase-config.js"></script>
-    <script src="student-dashboard.js"></script>
+    <script src="/portal/supabase-config.js"></script>
+    <script src="/portal/family-ui.js"></script>
+    <script src="/portal/student-dashboard.js"></script>
 </body>
 
 </html>

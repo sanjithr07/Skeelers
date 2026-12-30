@@ -1,57 +1,101 @@
 document.addEventListener('DOMContentLoaded', () => {
-    const signinCard = document.getElementById('dashboard-signin-card');
-    const profileCard = document.getElementById('dashboard-profile-card');
+    const PORTAL_URL = '/portal/student.html';
+    const REGISTER_URL = '/portal/register/';
+    const FAMILY_AUTH = window.SAMS_FAMILY_AUTH;
+    const UI = window.SAMS_FAMILY_UI;
+
+    const cb = FAMILY_AUTH ? FAMILY_AUTH.consumeCallbackFromUrl() : { handled: false };
+    const closeMenu = UI.attachMobileDrawer();
+    UI.bindPasswordToggles(document);
+
+    // Cards
     const bootLoader = document.getElementById('student-boot-loader');
+    const signinCard = document.getElementById('dashboard-signin-card');
+    const forgotCard = document.getElementById('dashboard-forgot-card');
+    const resetCard = document.getElementById('dashboard-reset-card');
+    const profileCard = document.getElementById('dashboard-profile-card');
+
+    // Header auth-only buttons/links
     const refreshBtns = document.querySelectorAll('[data-action="refresh"]');
+    const changePwBtns = document.querySelectorAll('[data-action="change-password"]');
     const signoutBtns = document.querySelectorAll('[data-action="signout"]');
+    const authOnlyLinks = document.querySelectorAll('[data-auth-only]');
 
-    // Mobile hamburger menu (matching main.js behavior)
-    const hamburger = document.getElementById('hamburger');
-    const navLinks = document.getElementById('nav-links');
-    const navOverlay = document.createElement('div');
-    navOverlay.className = 'nav-overlay';
-    navOverlay.setAttribute('aria-hidden', 'true');
-    document.body.appendChild(navOverlay);
-
-    function closeMenu() {
-        navLinks?.classList.remove('open');
-        hamburger?.classList.remove('open');
-        navOverlay.classList.remove('visible');
-        document.body.classList.remove('menu-open');
-    }
-
-    hamburger?.addEventListener('click', () => {
-        const isOpen = navLinks?.classList.toggle('open');
-        hamburger.classList.toggle('open', Boolean(isOpen));
-        navOverlay.classList.toggle('visible', Boolean(isOpen));
-        document.body.classList.toggle('menu-open', Boolean(isOpen));
-    });
-    navOverlay.addEventListener('click', closeMenu);
-    navLinks?.querySelectorAll('a').forEach(link => link.addEventListener('click', closeMenu));
-    window.addEventListener('resize', () => {
-        if (window.innerWidth > 768) closeMenu();
-    });
-
+    // Sign In elements
     const signinForm = document.getElementById('dashboard-signin-form');
-    const dashName = document.getElementById('dash-full-name');
-    const dashDob = document.getElementById('dash-dob');
-    const dashPhoneWrap = document.getElementById('dash-phone-wrap');
-    const dashPhone = document.getElementById('dash-phone');
+    const signinEmail = document.getElementById('signin-email');
+    const signinPassword = document.getElementById('signin-password');
     const signinAlert = document.getElementById('dashboard-signin-alert');
     const signinSubmit = document.getElementById('dashboard-signin-submit');
+    const openForgotBtn = document.getElementById('btn-open-forgot');
 
+    // Forgot Password elements
+    const forgotForm = document.getElementById('dashboard-forgot-form');
+    const forgotEmail = document.getElementById('forgot-email');
+    const forgotAlert = document.getElementById('dashboard-forgot-alert');
+    const forgotSubmit = document.getElementById('dashboard-forgot-submit');
+    const backToSigninBtn = document.getElementById('btn-back-to-signin');
+
+    // Reset / Change Password elements
+    const resetEyebrow = document.getElementById('reset-eyebrow');
+    const resetHeading = document.getElementById('reset-heading');
+    const resetSubtitle = document.getElementById('reset-subtitle');
+    const resetForm = document.getElementById('dashboard-reset-form');
+    const resetPassword = document.getElementById('reset-password');
+    const resetPasswordConfirm = document.getElementById('reset-password-confirm');
+    const resetAlert = document.getElementById('dashboard-reset-alert');
+    const resetSubmit = document.getElementById('dashboard-reset-submit');
+    const resetCancelBtn = document.getElementById('btn-reset-cancel');
+
+    // Family Dashboard elements
+    const dashFamilyEmail = document.getElementById('dash-family-email');
+    const siblingTabs = document.getElementById('dashboard-sibling-tabs');
     const headingEyebrow = document.getElementById('dash-eyebrow');
     const headingName = document.getElementById('dash-heading-name');
     const agePill = document.getElementById('dash-age-pill');
     const profileAlert = document.getElementById('dashboard-alert');
     const profileContent = document.getElementById('dashboard-profile-content');
+
+    // Inline Edit Child elements
+    const editForm = document.getElementById('dashboard-edit-form');
+    const editAlert = document.getElementById('dashboard-edit-alert');
+    const editSubmit = document.getElementById('dashboard-edit-submit');
+    const editCancelBtn = document.getElementById('btn-edit-cancel');
+    const editCancelTopBtn = document.getElementById('btn-edit-cancel-top');
+
+    const editFields = UI.createStudentFieldsController({
+        fullName: 'edit-full-name',
+        dob: 'edit-dob',
+        ageBadge: 'edit-age-badge',
+        phone: 'edit-phone',
+        phoneReq: 'edit-phone-req',
+        guardianName: 'edit-guardian-name',
+        guardianNameReq: 'edit-guardian-name-req',
+        guardianPhone: 'edit-guardian-phone',
+        guardianPhoneReq: 'edit-guardian-phone-req',
+        address: 'edit-address',
+        email: 'edit-email',
+        bloodGroup: 'edit-blood-group',
+        occupationStatus: 'edit-occupation-status',
+        schoolFields: 'edit-school-fields',
+        schoolName: 'edit-school-name',
+        schoolBoard: 'edit-school-board',
+        collegeFields: 'edit-college-fields',
+        collegeName: 'edit-college-name'
+    });
+
     const toastEl = document.getElementById('portal-toast');
     let toastTimer = null;
     let toastHideTimer = null;
 
-    if (dashDob) {
-        dashDob.max = new Date().toISOString().split('T')[0];
-    }
+    const state = {
+        user: null,
+        dashboard: null,
+        selectedStudentId: null,
+        editingStudentId: null,
+        isEditing: false,
+        forgotCooldownTimer: null
+    };
 
     function showToast(message, type = 'success', durationMs = 3000) {
         if (!toastEl || !message) return;
@@ -73,24 +117,6 @@ document.addEventListener('DOMContentLoaded', () => {
         }, durationMs);
     }
 
-    function showAlert(el, message, type = 'error') {
-        if (!el) return;
-        if (!message) {
-            el.textContent = '';
-            el.className = 'portal-alert';
-            return;
-        }
-        el.textContent = message;
-        el.className = `portal-alert is-visible portal-alert--${type}`;
-    }
-
-    function formatDate(isoDate) {
-        if (!isoDate) return '—';
-        const dt = new Date(`${isoDate}T00:00:00`);
-        if (Number.isNaN(dt.getTime())) return isoDate;
-        return dt.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
-    }
-
     function createEl(tag, className, text) {
         const el = document.createElement(tag);
         if (className) el.className = className;
@@ -105,14 +131,85 @@ document.addEventListener('DOMContentLoaded', () => {
         grid.appendChild(item);
     }
 
-    function renderProfile(data, bannerMessage = '') {
-        const st = data?.student || {};
-        const stats = data?.stats || {};
-        const classes = Array.isArray(data?.enrolled_classes) ? data.enrolled_classes : [];
+    function showView(view) {
+        if (bootLoader) bootLoader.hidden = view !== 'boot';
+        if (signinCard) signinCard.hidden = view !== 'signin';
+        if (forgotCard) forgotCard.hidden = view !== 'forgot';
+        if (resetCard) resetCard.hidden = view !== 'reset';
+        if (profileCard) profileCard.hidden = view !== 'profile';
 
-        // Single unified header (no duplicate student name)
+        const isAuthed = view === 'profile' || view === 'reset';
+        const showDashActions = view === 'profile';
+        refreshBtns.forEach(btn => { btn.hidden = !showDashActions; });
+        changePwBtns.forEach(btn => { btn.hidden = !showDashActions; });
+        authOnlyLinks.forEach(el => { el.hidden = !showDashActions; });
+        signoutBtns.forEach(btn => { btn.hidden = !isAuthed; });
+    }
+
+    function cleanModeQuery() {
+        try {
+            const url = new URL(window.location.href);
+            if (url.searchParams.has('mode')) {
+                url.searchParams.delete('mode');
+                window.history.replaceState(null, '', url.pathname + url.search + url.hash);
+            }
+        } catch (_) {
+            // Ignore
+        }
+    }
+
+    function openResetView({ isRecovery = false } = {}) {
+        UI.showAlert(resetAlert, '');
+        if (resetPassword) resetPassword.value = '';
+        if (resetPasswordConfirm) resetPasswordConfirm.value = '';
+
+        if (resetEyebrow) resetEyebrow.textContent = isRecovery ? 'Password Recovery' : 'Account Security';
+        if (resetHeading) resetHeading.textContent = isRecovery ? 'Set New Password' : 'Change Password';
+        if (resetSubtitle) {
+            resetSubtitle.textContent = isRecovery
+                ? 'Choose a new password (at least 8 characters) to complete your password reset.'
+                : 'Enter a new password (at least 8 characters) for your Skeelers account.';
+        }
+        if (resetCancelBtn) resetCancelBtn.hidden = isRecovery;
+        showView('reset');
+        resetPassword?.focus();
+    }
+
+    function closeEditMode() {
+        state.isEditing = false;
+        state.editingStudentId = null;
+        if (editForm) editForm.hidden = true;
+        if (profileContent) profileContent.hidden = false;
+        UI.showAlert(editAlert, '');
+    }
+
+    function openEditMode(student) {
+        if (!student || !student.active) return;
+        state.isEditing = true;
+        state.editingStudentId = student.id;
+        editFields.populate(student);
+        UI.showAlert(editAlert, '');
+        if (profileContent) profileContent.hidden = true;
+        if (editForm) editForm.hidden = false;
+        editFields.elements.fullName?.focus();
+    }
+
+    function formatInr(amount) {
+        if (amount === null || amount === undefined || amount === '') return '—';
+        const n = Number(amount);
+        if (!Number.isFinite(n)) return '—';
+        return `₹${n.toLocaleString('en-IN', { maximumFractionDigits: 2 })}`;
+    }
+
+    function renderSelectedChild(childData) {
+        const st = childData?.student || {};
+        const stats = childData?.stats || {};
+        const classes = Array.isArray(childData?.enrolled_classes) ? childData.enrolled_classes : [];
+        const feeHistory = Array.isArray(childData?.fee_history) ? childData.fee_history : [];
+
         if (headingEyebrow) {
-            headingEyebrow.textContent = st.student_code ? `Student Record · ${st.student_code}` : 'Student Record';
+            const statusTag = st.active === false ? ' · Inactive' : '';
+            headingEyebrow.textContent = st.student_code ? `Student Record · ${st.student_code}${statusTag}` : 'Student Record';
         }
         if (headingName) {
             headingName.textContent = st.full_name || 'Student Profile';
@@ -122,10 +219,9 @@ document.addEventListener('DOMContentLoaded', () => {
             agePill.hidden = false;
         }
 
-        showAlert(profileAlert, bannerMessage, bannerMessage ? 'success' : 'info');
         profileContent.innerHTML = '';
 
-        // Stats row (3 cards: Attended, Breakdown, Fee Status)
+        // Stats row (3 cards)
         const statsRow = createEl('div', 'portal-stats-row portal-stats-row--3');
 
         const attCard = createEl('div', 'portal-stat-card');
@@ -150,7 +246,7 @@ document.addEventListener('DOMContentLoaded', () => {
         statsRow.appendChild(breakdownCard);
 
         const feeCard = createEl('div', 'portal-stat-card');
-        feeCard.appendChild(createEl('span', 'portal-stat-label', 'Fee Payment'));
+        feeCard.appendChild(createEl('span', 'portal-stat-label', 'This Month Fee'));
         const feeStatus = (st.fee_status || 'pending').toLowerCase();
         const feeBadgeWrap = createEl('div');
         feeBadgeWrap.appendChild(createEl('span', `portal-fee-badge portal-fee-badge--${feeStatus}`, feeStatus));
@@ -159,14 +255,14 @@ document.addEventListener('DOMContentLoaded', () => {
             createEl(
                 'span',
                 'portal-stat-sub',
-                st.last_fee_paid_on ? `Last paid: ${formatDate(st.last_fee_paid_on)}` : 'Updated by club admin'
+                st.last_fee_paid_on ? `Last paid: ${UI.formatDate(st.last_fee_paid_on)}` : 'Updated by club admin'
             )
         );
         statsRow.appendChild(feeCard);
 
         profileContent.appendChild(statsRow);
 
-        // Enrolled classes
+        // Enrolled classes + weekly slots
         profileContent.appendChild(createEl('div', 'portal-section-label', 'Enrolled Classes'));
         const classesWrap = createEl('div', 'portal-classes-list');
         if (classes.length === 0) {
@@ -175,20 +271,55 @@ document.addEventListener('DOMContentLoaded', () => {
             );
         } else {
             classes.forEach(c => {
+                const slots = Array.isArray(c.slots) && c.slots.length > 0 ? ` (${c.slots.join(', ')})` : '';
                 classesWrap.appendChild(
-                    createEl('span', 'portal-class-chip', `${c.location_name} • ${c.class_name}`)
+                    createEl('span', 'portal-class-chip', `${c.location_name} • ${c.class_name}${slots}`)
                 );
             });
         }
         profileContent.appendChild(classesWrap);
 
-        // Details grid
-        profileContent.appendChild(createEl('div', 'portal-section-label', 'Student Information'));
+        // Recent Monthly Fee History
+        if (feeHistory.length > 0) {
+            profileContent.appendChild(createEl('div', 'portal-section-label', 'Recent Monthly Fees'));
+            const feeList = createEl('div', 'portal-fee-history');
+            feeHistory.forEach(rec => {
+                const row = createEl('div', 'portal-fee-history-row');
+                const left = createEl('div', 'portal-fee-history-month');
+                left.appendChild(createEl('strong', null, UI.formatMonth(rec.fee_month)));
+                const metaParts = [];
+                if (rec.amount != null) metaParts.push(formatInr(rec.amount));
+                if (rec.paid_on) metaParts.push(`Paid ${UI.formatDate(rec.paid_on)}`);
+                if (rec.payment_method) metaParts.push(rec.payment_method);
+                if (metaParts.length > 0) {
+                    left.appendChild(createEl('span', 'portal-hint', metaParts.join(' · ')));
+                }
+                const stLower = String(rec.status || 'pending').toLowerCase();
+                const badge = createEl('span', `portal-fee-badge portal-fee-badge--${stLower}`, stLower);
+                row.append(left, badge);
+                feeList.appendChild(row);
+            });
+            profileContent.appendChild(feeList);
+        }
+
+        // Student Information + Edit button
+        const infoHeader = createEl('div', 'portal-section-header-row');
+        infoHeader.appendChild(createEl('div', 'portal-section-label', 'Student Information'));
+        if (st.active !== false) {
+            const editBtn = createEl('button', 'btn-outline portal-nav-btn portal-btn-sm', 'Edit Details');
+            editBtn.type = 'button';
+            editBtn.addEventListener('click', () => openEditMode(st));
+            infoHeader.appendChild(editBtn);
+        } else {
+            infoHeader.appendChild(createEl('span', 'portal-hint', 'Inactive profile (contact admin to edit)'));
+        }
+        profileContent.appendChild(infoHeader);
+
         const grid = createEl('div', 'portal-details-grid');
-        addDetailItem(grid, 'Date of Birth', formatDate(st.date_of_birth));
+        addDetailItem(grid, 'Date of Birth', UI.formatDate(st.date_of_birth));
         addDetailItem(grid, 'Blood Group', st.blood_group || '—');
         addDetailItem(grid, 'Student Phone', st.phone || '—');
-        addDetailItem(grid, 'Email', st.email || '—');
+        addDetailItem(grid, 'Contact Email', st.email || '—');
         addDetailItem(grid, 'Parent / Guardian', st.guardian_name || '—');
         addDetailItem(grid, 'Guardian Phone', st.guardian_phone || '—');
         addDetailItem(grid, 'Status', st.occupation_status || '—');
@@ -202,26 +333,75 @@ document.addEventListener('DOMContentLoaded', () => {
         profileContent.appendChild(grid);
     }
 
-    function showSignedOut() {
-        if (bootLoader) bootLoader.hidden = true;
-        if (signinCard) signinCard.hidden = false;
-        if (profileCard) profileCard.hidden = true;
-        refreshBtns.forEach(btn => { btn.hidden = true; });
-        signoutBtns.forEach(btn => { btn.hidden = true; });
-    }
+    function renderDashboard(dashboard, bannerMessage = '') {
+        state.dashboard = dashboard;
+        closeEditMode();
 
-    function showProfile(sessionData, welcomeMsg = '') {
-        if (bootLoader) bootLoader.hidden = true;
-        if (signinCard) signinCard.hidden = true;
-        if (profileCard) profileCard.hidden = false;
-        refreshBtns.forEach(btn => { btn.hidden = false; });
-        signoutBtns.forEach(btn => { btn.hidden = false; });
-        renderProfile(sessionData, welcomeMsg);
+        const email = dashboard?.account?.email || state.user?.email || FAMILY_AUTH.getStoredUserEmail() || '—';
+        if (dashFamilyEmail) dashFamilyEmail.textContent = email;
+
+        const children = Array.isArray(dashboard?.children) ? dashboard.children : [];
+        UI.showAlert(profileAlert, bannerMessage, bannerMessage ? 'success' : 'info');
+
+        if (children.length === 0) {
+            state.selectedStudentId = null;
+            if (siblingTabs) {
+                siblingTabs.innerHTML = '';
+                siblingTabs.hidden = true;
+            }
+            if (headingEyebrow) headingEyebrow.textContent = 'Account Ready';
+            if (headingName) headingName.textContent = 'No Students Registered Yet';
+            if (agePill) agePill.hidden = true;
+
+            profileContent.innerHTML = '';
+            const emptyCard = createEl('div', 'portal-empty-card');
+            emptyCard.appendChild(
+                createEl(
+                    'p',
+                    'portal-subtitle',
+                    `No student profiles are linked to ${email} yet. Add your first skater profile to track attendance and monthly fees.`
+                )
+            );
+            const cta = createEl('a', 'btn-primary portal-nav-btn', 'Register First Student');
+            cta.href = REGISTER_URL;
+            emptyCard.appendChild(cta);
+            profileContent.appendChild(emptyCard);
+            return;
+        }
+
+        // Preserve selected sibling if still present, otherwise pick first
+        const stillExists = children.find(c => c.student?.id === state.selectedStudentId);
+        const activeChild = stillExists || children[0];
+        state.selectedStudentId = activeChild.student.id;
+
+        if (siblingTabs) {
+            siblingTabs.innerHTML = '';
+            if (children.length > 1) {
+                children.forEach(c => {
+                    const s = c.student;
+                    const tabBtn = createEl('button', `portal-sibling-tab${s.id === state.selectedStudentId ? ' is-active' : ''}`);
+                    tabBtn.type = 'button';
+                    tabBtn.setAttribute('role', 'tab');
+                    tabBtn.setAttribute('aria-selected', s.id === state.selectedStudentId ? 'true' : 'false');
+                    tabBtn.textContent = `${s.student_code} · ${s.full_name}`;
+                    tabBtn.addEventListener('click', () => {
+                        state.selectedStudentId = s.id;
+                        renderDashboard(state.dashboard);
+                    });
+                    siblingTabs.appendChild(tabBtn);
+                });
+                siblingTabs.hidden = false;
+            } else {
+                siblingTabs.hidden = true;
+            }
+        }
+
+        renderSelectedChild(activeChild);
     }
 
     async function loadFromServer(silent = true) {
-        if (!window.SAMS_SESSION?.getToken()) {
-            showSignedOut();
+        if (!FAMILY_AUTH || !FAMILY_AUTH.hasStoredSession()) {
+            showView('signin');
             return;
         }
 
@@ -233,23 +413,32 @@ document.addEventListener('DOMContentLoaded', () => {
         }
 
         try {
-            const me = await window.SAMS_SESSION.fetchMe();
-            if (!me) {
-                showSignedOut();
+            const user = await FAMILY_AUTH.getCurrentUser();
+            if (!user) {
+                showView('signin');
                 if (!silent) {
                     showToast('Session expired. Please sign in again.', 'error', 3500);
                 }
                 return;
             }
-            const welcome = silent ? window.SAMS_SESSION.consumeWelcomeMessage() : '';
-            showProfile(me, welcome);
+            state.user = user;
+
+            if (FAMILY_AUTH.isRecoveryPending()) {
+                openResetView({ isRecovery: true });
+                return;
+            }
+
+            const dashboard = await FAMILY_AUTH.rpc('family_portal_dashboard');
+            const notice = silent ? FAMILY_AUTH.consumePendingNotice() : null;
+            showView('profile');
+            renderDashboard(dashboard, notice?.message || '');
             if (!silent) {
                 showToast('Stats refreshed.', 'success', 3000);
             }
         } catch (err) {
-            if (bootLoader && !bootLoader.hidden && signinCard?.hidden && profileCard?.hidden) {
-                showSignedOut();
-                showAlert(signinAlert, 'Connection timed out. Please sign in or try again.', 'info');
+            if (bootLoader && !bootLoader.hidden) {
+                showView('signin');
+                UI.showAlert(signinAlert, err.message || 'Could not reach server. Please sign in again.', 'info');
             } else if (!silent) {
                 showToast(err.message || 'Could not refresh stats right now.', 'error', 3500);
             }
@@ -263,9 +452,49 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     }
 
-    // Always verify opaque token against Supabase on load (never trust cached PII)
-    loadFromServer(true);
+    // Boot sequence
+    async function init() {
+        const pendingNotice = FAMILY_AUTH.consumePendingNotice();
+        const urlParams = new URLSearchParams(window.location.search || '');
+        const resetModeRequested = urlParams.get('mode') === 'reset';
 
+        if (cb.handled && cb.error) {
+            showView('signin');
+            UI.showAlert(signinAlert, `${cb.error} Try requesting a fresh verification or password reset link.`, 'error');
+            return;
+        }
+
+        if (cb.handled && cb.isRecovery) {
+            openResetView({ isRecovery: true });
+            return;
+        }
+
+        if (FAMILY_AUTH.hasStoredSession() && (resetModeRequested || FAMILY_AUTH.isRecoveryPending())) {
+            const user = await FAMILY_AUTH.getCurrentUser().catch(() => null);
+            if (user) {
+                state.user = user;
+                openResetView({ isRecovery: FAMILY_AUTH.isRecoveryPending() || resetModeRequested });
+                return;
+            }
+        }
+
+        if (!FAMILY_AUTH.hasStoredSession()) {
+            showView('signin');
+            if (pendingNotice?.message) {
+                UI.showAlert(signinAlert, pendingNotice.message, pendingNotice.type || 'info');
+            }
+            return;
+        }
+
+        if (pendingNotice?.message) {
+            FAMILY_AUTH.setPendingNotice(pendingNotice.message, pendingNotice.type);
+        }
+        await loadFromServer(true);
+    }
+
+    init();
+
+    // Navigation & Utility Actions
     refreshBtns.forEach(btn => {
         btn.addEventListener('click', () => {
             closeMenu();
@@ -273,56 +502,205 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     });
 
-    signoutBtns.forEach(btn => {
-        btn.addEventListener('click', async () => {
+    changePwBtns.forEach(btn => {
+        btn.addEventListener('click', () => {
             closeMenu();
-            await window.SAMS_SESSION.logout();
-            showAlert(signinAlert, '');
-            showAlert(profileAlert, '');
-            showSignedOut();
+            openResetView({ isRecovery: false });
         });
     });
 
+    signoutBtns.forEach(btn => {
+        btn.addEventListener('click', async () => {
+            closeMenu();
+            await FAMILY_AUTH.signOut();
+            state.user = null;
+            state.dashboard = null;
+            state.selectedStudentId = null;
+            cleanModeQuery();
+            UI.showAlert(signinAlert, '');
+            UI.showAlert(profileAlert, '');
+            showView('signin');
+        });
+    });
+
+    openForgotBtn?.addEventListener('click', () => {
+        UI.showAlert(forgotAlert, '');
+        if (forgotEmail && signinEmail?.value.trim()) {
+            forgotEmail.value = signinEmail.value.trim();
+        }
+        showView('forgot');
+        forgotEmail?.focus();
+    });
+
+    backToSigninBtn?.addEventListener('click', () => {
+        UI.showAlert(signinAlert, '');
+        showView('signin');
+        signinEmail?.focus();
+    });
+
+    resetCancelBtn?.addEventListener('click', () => {
+        FAMILY_AUTH.clearRecoveryPending();
+        cleanModeQuery();
+        showView('profile');
+    });
+
+    editCancelBtn?.addEventListener('click', closeEditMode);
+    editCancelTopBtn?.addEventListener('click', closeEditMode);
+
+    // Sign In submit (Email + Password)
     signinForm?.addEventListener('submit', async (e) => {
         e.preventDefault();
-        showAlert(signinAlert, '');
+        UI.showAlert(signinAlert, '');
 
-        const fullName = dashName.value.trim();
-        const dob = dashDob.value;
-        const phone = dashPhoneWrap.hidden ? null : (dashPhone.value.trim() || null);
+        const email = signinEmail.value.trim().toLowerCase();
+        const password = signinPassword.value;
 
-        if (fullName.length < 2 || !dob) {
-            showAlert(signinAlert, 'Please enter both your full name and date of birth.');
+        if (!email || !password) {
+            UI.showAlert(signinAlert, 'Please enter both your email address and password.');
             return;
         }
 
         signinSubmit.disabled = true;
-        signinSubmit.textContent = 'Checking...';
+        signinSubmit.textContent = 'Signing In...';
 
         try {
-            const res = await window.samsRpc('student_portal_lookup', {
-                p_full_name: fullName,
-                p_date_of_birth: dob,
-                p_phone: phone
-            });
-
-            if (res?.status === 'found' && res?.session_token) {
-                dashPhoneWrap.hidden = true;
-                dashPhone.value = '';
-                window.SAMS_SESSION.setSession(res.session_token, res.expires_at);
-                showProfile(res);
-            } else if (res?.status === 'needs_phone_disambiguation') {
-                dashPhoneWrap.hidden = false;
-                dashPhone.focus();
-                showAlert(signinAlert, res.message || 'Please also enter your registered phone number.', 'info');
-            } else {
-                showAlert(signinAlert, 'No student profile matched that name and date of birth.');
-            }
+            await FAMILY_AUTH.signInWithPassword(email, password);
+            signinPassword.value = '';
+            await loadFromServer(true);
         } catch (err) {
-            showAlert(signinAlert, err.message || 'Could not sign in. Please try again.');
+            const msg = String(err.message || 'Sign in failed.');
+            if (err.code === 'email_not_confirmed' || msg.toLowerCase().includes('email not confirmed')) {
+                signinAlert.innerHTML = '';
+                signinAlert.appendChild(document.createTextNode('Your email address is not verified yet. Check your Gmail or '));
+                const resendBtn = document.createElement('button');
+                resendBtn.type = 'button';
+                resendBtn.className = 'portal-inline-link-btn';
+                resendBtn.textContent = 'resend verification email';
+                resendBtn.addEventListener('click', async () => {
+                    resendBtn.disabled = true;
+                    try {
+                        await FAMILY_AUTH.resendSignupConfirmation(email, `${window.location.origin}${REGISTER_URL}`);
+                        UI.showAlert(signinAlert, `Verification email sent to ${email}. Click the link inside to finish signup.`, 'success');
+                    } catch (resendErr) {
+                        UI.showAlert(signinAlert, resendErr.message || 'Could not resend verification email.');
+                    }
+                });
+                signinAlert.appendChild(resendBtn);
+                signinAlert.className = 'portal-alert is-visible portal-alert--info';
+            } else {
+                UI.showAlert(signinAlert, msg);
+            }
         } finally {
             signinSubmit.disabled = false;
-            signinSubmit.textContent = 'Sign In & View Stats';
+            signinSubmit.textContent = 'Sign In to Portal';
+        }
+    });
+
+    // Forgot Password submit
+    forgotForm?.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        UI.showAlert(forgotAlert, '');
+
+        const email = forgotEmail.value.trim().toLowerCase();
+        if (!email || !email.includes('@')) {
+            UI.showAlert(forgotAlert, 'Please enter a valid email address.');
+            return;
+        }
+
+        forgotSubmit.disabled = true;
+        forgotSubmit.textContent = 'Sending...';
+
+        try {
+            await FAMILY_AUTH.resetPasswordForEmail(email, `${window.location.origin}${PORTAL_URL}`);
+            UI.showAlert(
+                forgotAlert,
+                `If an account exists for ${email}, a password reset link has been sent. Please check your Inbox and Spam folder.`,
+                'success'
+            );
+            let waitSec = 45;
+            clearInterval(state.forgotCooldownTimer);
+            forgotSubmit.textContent = `Wait ${waitSec}s to resend`;
+            state.forgotCooldownTimer = setInterval(() => {
+                waitSec -= 1;
+                if (waitSec <= 0) {
+                    clearInterval(state.forgotCooldownTimer);
+                    forgotSubmit.disabled = false;
+                    forgotSubmit.textContent = 'Send Reset Link';
+                } else {
+                    forgotSubmit.textContent = `Wait ${waitSec}s to resend`;
+                }
+            }, 1000);
+            return;
+        } catch (err) {
+            UI.showAlert(forgotAlert, err.message || 'Could not send reset email. Please try again shortly.');
+            forgotSubmit.disabled = false;
+            forgotSubmit.textContent = 'Send Reset Link';
+        }
+    });
+
+    // Reset / Update Password submit
+    resetForm?.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        UI.showAlert(resetAlert, '');
+
+        const pw = resetPassword.value;
+        const pwConfirm = resetPasswordConfirm.value;
+
+        if (pw.length < 8) {
+            UI.showAlert(resetAlert, 'Password must be at least 8 characters long.');
+            return;
+        }
+        if (pw !== pwConfirm) {
+            UI.showAlert(resetAlert, 'Passwords do not match.');
+            return;
+        }
+
+        resetSubmit.disabled = true;
+        resetSubmit.textContent = 'Saving...';
+
+        try {
+            await FAMILY_AUTH.updatePassword(pw);
+            cleanModeQuery();
+            resetPassword.value = '';
+            resetPasswordConfirm.value = '';
+            await loadFromServer(true);
+            showToast('Password updated successfully.', 'success', 3500);
+        } catch (err) {
+            UI.showAlert(resetAlert, err.message || 'Could not update password. Please request a fresh reset link.');
+        } finally {
+            resetSubmit.disabled = false;
+            resetSubmit.textContent = 'Save New Password';
+        }
+    });
+
+    // Save Edited Child Profile submit
+    editForm?.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        UI.showAlert(editAlert, '');
+
+        if (!state.editingStudentId) return;
+        const { error, payload } = editFields.validateAndBuildPayload();
+        if (error) {
+            UI.showAlert(editAlert, error);
+            return;
+        }
+
+        editSubmit.disabled = true;
+        editSubmit.textContent = 'Saving Changes...';
+
+        try {
+            await FAMILY_AUTH.rpc('family_update_student', {
+                p_student_id: state.editingStudentId,
+                ...payload
+            });
+            closeEditMode();
+            await loadFromServer(true);
+            showToast('Student details updated.', 'success', 3000);
+        } catch (err) {
+            UI.showAlert(editAlert, err.message || 'Could not update student details.');
+        } finally {
+            editSubmit.disabled = false;
+            editSubmit.textContent = 'Save Student Details';
         }
     });
 });

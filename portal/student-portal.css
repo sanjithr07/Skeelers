@@ -55,8 +55,10 @@
 
 .portal-view[hidden],
 .portal-grid-2[hidden],
-.portal-field[hidden] {
-    display: none;
+.portal-field[hidden],
+.portal-form[hidden],
+.portal-page-card [hidden] {
+    display: none !important;
 }
 
 .portal-form {
@@ -704,5 +706,237 @@
 @media (max-width: 360px) {
     .join-cta-group {
         grid-template-columns: 1fr;
+    }
+}
+
+/* =============================================================
+   FAMILY AUTH & MULTI-SIBLING CONTROLS
+   ============================================================= */
+.portal-nav-btn {
+    justify-content: center;
+    cursor: pointer;
+}
+
+.portal-btn-sm {
+    padding: 0.42rem 0.9rem;
+    font-size: 0.78rem;
+    border-width: 1.5px;
+}
+
+.portal-pw-wrap {
+    position: relative;
+    display: flex;
+    align-items: center;
+}
+
+.portal-pw-wrap input {
+    padding-right: 4.25rem;
+}
+
+.portal-pw-toggle {
+    position: absolute;
+    right: 0.55rem;
+    top: 50%;
+    transform: translateY(-50%);
+    background: transparent;
+    border: none;
+    color: var(--text-muted);
+    font-size: 0.76rem;
+    font-weight: 700;
+    letter-spacing: 0.03em;
+    padding: 0.35rem 0.5rem;
+    border-radius: var(--radius);
+    cursor: pointer;
+}
+
+.portal-pw-toggle:hover {
+    color: var(--text-primary);
+    background: rgba(0, 53, 82, 0.06);
+}
+
+.portal-inline-link-btn {
+    background: none;
+    border: none;
+    padding: 0;
+    font-family: inherit;
+    font-size: 0.78rem;
+    font-weight: 700;
+    color: var(--accent);
+    text-decoration: underline;
+    text-underline-offset: 3px;
+    cursor: pointer;
+}
+
+.portal-inline-link-btn:hover {
+    color: var(--accent-hover);
+}
+
+.portal-verify-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.75rem;
+    margin-top: 1.25rem;
+}
+
+.portal-verify-actions .portal-submit-btn {
+    width: auto;
+    flex: 1 1 200px;
+    margin-top: 0;
+}
+
+.portal-family-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem 1rem;
+    padding: 0.85rem 1.05rem;
+    margin-bottom: 1.25rem;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+}
+
+.portal-family-bar-label {
+    display: block;
+    font-size: 0.68rem;
+    font-weight: 700;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--text-muted);
+    margin-bottom: 0.15rem;
+}
+
+.portal-family-bar strong {
+    font-size: 0.9rem;
+    color: var(--text-primary);
+    word-break: break-all;
+}
+
+.portal-family-bar-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+}
+
+.portal-existing-siblings {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.45rem;
+    margin-top: 0.85rem;
+}
+
+.portal-sibling-tabs {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    margin-bottom: 1.25rem;
+}
+
+.portal-sibling-tab {
+    display: inline-flex;
+    align-items: center;
+    padding: 0.5rem 0.95rem;
+    border-radius: 100px;
+    border: 1.5px solid var(--border);
+    background: var(--bg);
+    color: var(--text-primary);
+    font-family: 'Inter', sans-serif;
+    font-size: 0.82rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: border-color var(--t), background var(--t), color var(--t);
+}
+
+.portal-sibling-tab:hover {
+    border-color: var(--text-primary);
+}
+
+.portal-sibling-tab.is-active {
+    background: var(--text-primary);
+    border-color: var(--text-primary);
+    color: #fff;
+}
+
+.portal-section-header-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem 0.75rem;
+    margin: 1rem 0 0.45rem;
+}
+
+.portal-section-header-row .portal-section-label {
+    margin: 0;
+}
+
+.portal-fee-history {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+    margin-bottom: 1rem;
+}
+
+.portal-fee-history-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    padding: 0.7rem 0.95rem;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+}
+
+.portal-fee-history-month {
+    display: flex;
+    flex-direction: column;
+    gap: 0.1rem;
+}
+
+.portal-fee-history-month strong {
+    font-size: 0.88rem;
+    color: var(--text-primary);
+}
+
+.portal-empty-card {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 1rem;
+    padding: 1.25rem;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+}
+
+.portal-edit-box {
+    margin-top: 0.75rem;
+    padding-top: 0.5rem;
+}
+
+@media (max-width: 640px) {
+    .portal-verify-actions {
+        flex-direction: column;
+    }
+
+    .portal-verify-actions .btn-outline,
+    .portal-verify-actions .portal-submit-btn {
+        width: 100%;
+    }
+
+    .portal-family-bar {
+        flex-direction: column;
+        align-items: flex-start;
+    }
+
+    .portal-family-bar-actions {
+        width: 100%;
+    }
+
+    .portal-family-bar-actions .btn-outline {
+        width: 100%;
     }
 }
